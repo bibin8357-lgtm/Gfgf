@@ -205,6 +205,29 @@
       0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
       50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
     }
+
+    #final-caption {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 620px;
+      z-index: 15;
+      text-align: center;
+      font-family: 'Caveat', cursive;
+      font-size: clamp(23px, 5.8vw, 32px);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #f6dca8;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95), 0 0 20px rgba(244, 213, 166, 0.35);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1.4s ease;
+    }
+    #final-caption.visible {
+      opacity: 1;
+    }
   </style>
 </head>
 <body>
@@ -240,6 +263,7 @@
   </div>
 
   <div id="sphere-hint" class="hidden">Touch me</div>
+  <div id="final-caption">I will love you until these flowers destroy</div>
 
   <canvas id="c"></canvas>
 
@@ -254,20 +278,16 @@
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
     const sphereHint = document.getElementById("sphere-hint");
+    const finalCaption = document.getElementById("final-caption");
 
     let started = false;
     let ready = false;
-    let pendingStart = false;
     let dotCount = 0;
     let pointer = { x: -9999, y: -9999, active: false };
-
     let blasted = false;
     let blastTimeSec = -1;
-    let iluTriggered = false;
-    let iluTimeSec = -1;
-
     let hintShown = false;
-    let flowerHintShown = false;
+    let captionShown = false;
     let startTimeMs = 0;
 
     openImageBtn.addEventListener("click", () => {
@@ -282,9 +302,7 @@
       attribute vec2 aStart;
       attribute vec3 aSphere;
       attribute vec2 aTarget;
-      attribute vec2 aIluTarget;
       attribute vec3 aColor;
-      attribute vec3 aIluColor;
       attribute float aDust;
       attribute float aSeed;
       attribute float aSize;
@@ -293,7 +311,6 @@
       uniform float uTime;
       uniform float uGatherEnd;
       uniform float uBlastTime;
-      uniform float uIluTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -302,6 +319,12 @@
 
       varying vec3 vColor;
       varying float vAlpha;
+
+      vec3 boostColor(vec3 c, float satBoost, float brightBoost) {
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        vec3 sat = mix(vec3(lum), c, satBoost);
+        return clamp(sat * brightBoost, 0.0, 1.35);
+      }
 
       void main() {
         float gatherDelay = aSeed * 0.45;
@@ -323,26 +346,21 @@
         float radialDist = length(vec2(x1, y2)) / max(1.0, uSphereRadius);
         float rimGlow = pow(clamp(radialDist, 0.0, 1.0), 3.0) * 0.45;
 
-        float maxCh = max(aColor.r, max(aColor.g, aColor.b));
-        vec3 vividColor = maxCh < 0.25
-          ? mix(aColor * 2.2 + vec3(0.14, 0.11, 0.09), aColor * 1.6, maxCh / 0.25)
-          : aColor * 1.22;
+        vec3 richColor = boostColor(aColor, 1.45, 1.32);
 
         vec2 pos;
         float sizeMult = 1.0;
 
         if (uBlastTime < 0.0) {
-          // Phase 1: Gather into 3D rotating sphere
           float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
           pos = mix(aStart, spherePos, smoothG);
           sizeMult = mix(0.85, clamp(persp * (0.78 + frontLight * 0.42), 0.55, 1.35), smoothG);
 
-          float sphereGlow = 0.45 + frontLight * 1.05 + rimGlow;
-          vColor = vividColor * sphereGlow;
-          vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
+          float sphereGlow = 0.5 + frontLight * 1.1 + rimGlow;
+          vColor = richColor * sphereGlow;
+          vAlpha = uTime < gatherDelay ? 0.0 : (0.35 + frontLight * 0.65);
         } else {
-          // Phase 2: Sphere blast -> Flower image (aTarget)
           float sinceBlast = max(0.0, uTime - uBlastTime);
           float blastDuration = 0.85;
           float settleStart = 0.55;
@@ -366,80 +384,33 @@
           float blastReach = max(uRes.x, uRes.y) * (0.42 + 0.68 * aSeed);
           vec2 blastedPos = spherePos + blastDir * (blastReach * slowStartFastBlast * (1.0 - smoothM));
 
-          vec2 flowerPos = mix(blastedPos, aTarget, smoothM);
+          pos = mix(blastedPos, aTarget, smoothM);
 
           float swirlStrength = sin(mProg * 3.14159) * 20.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
-          flowerPos += tangent * swirlStrength * 0.3;
+          pos += tangent * swirlStrength * 0.3;
 
-          if (uIluTime < 0.0) {
-            pos = flowerPos;
-
-            if (aDust > 0.5) {
-              float floatAngle = uTime * 1.1 + aSeed * 62.83;
-              pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
-            }
-
-            if (uPointerActive > 0.5) {
-              vec2 diff = pos - uPointer;
-              float dist = length(diff);
-              if (dist < 70.0 && dist > 0.001) {
-                float force = (70.0 - dist) / 70.0;
-                pos += normalize(diff) * force * 16.0 * (1.0 - smoothM * 0.4);
-              }
-            }
-
-            float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
-            float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
-            float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 1.6 + aSeed * 62.83));
-            vColor = aColor * (twinkle * 1.18 + surgeGlow);
-            sizeMult = 1.0 + surgeGlow * 0.4;
-            vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
-          } else {
-            // Phase 3: Flower image -> Scatter burst -> Form "I 🩶 U"
-            float sinceIlu = max(0.0, uTime - uIluTime);
-            float burstDur = 0.65;
-            float formStart = 0.32;
-            float formDur = 1.85 + aSeed * 0.45;
-
-            float ibProg = clamp(sinceIlu / burstDur, 0.0, 1.0);
-            float burstOut = 1.0 - pow(1.0 - ibProg, 2.2);
-
-            float ifProg = clamp((sinceIlu - formStart) / formDur, 0.0, 1.0);
-            float smoothIF = ifProg * ifProg * (3.0 - 2.0 * ifProg);
-
-            vec2 outDir = length(flowerPos - center) > 0.001
-              ? normalize(flowerPos - center)
-              : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
-            vec2 scatterDir = normalize(outDir * 0.72 + vec2(cos(aSeed * 94.24), sin(aSeed * 94.24)) * 0.55);
-            float scatterReach = max(uRes.x, uRes.y) * (0.18 + 0.34 * aSeed);
-
-            vec2 burstPos = flowerPos + scatterDir * (scatterReach * burstOut * (1.0 - smoothIF));
-            pos = mix(burstPos, aIluTarget, smoothIF);
-
-            float iluSwirl = sin(ifProg * 3.14159) * 14.0 * (0.4 + 0.6 * aSeed);
-            pos += vec2(-scatterDir.y, scatterDir.x) * iluSwirl * 0.28;
-
-            // Gentle breathing / shimmer once "I 🩶 U" is formed
-            float shimmerAngle = uTime * 1.5 + aSeed * 62.83;
-            pos += vec2(cos(shimmerAngle), sin(shimmerAngle * 1.2)) * (1.8 * smoothIF);
-
-            if (uPointerActive > 0.5) {
-              vec2 diff = pos - uPointer;
-              float dist = length(diff);
-              if (dist < 75.0 && dist > 0.001) {
-                float force = (75.0 - dist) / 75.0;
-                pos += normalize(diff) * force * 18.0;
-              }
-            }
-
-            vec3 blendedCol = mix(aColor, aIluColor, smoothIF);
-            float iluPulse = 0.94 + 0.14 * sin(uTime * 2.4 + aSeed * 62.83);
-            float burstFlash = sin(ibProg * 3.14159) * (1.0 - smoothIF) * 0.45;
-            vColor = blendedCol * (iluPulse + burstFlash);
-            sizeMult = 1.0 + burstFlash * 0.35;
-            vAlpha = 0.96;
+          if (aDust > 0.5) {
+            float floatAngle = uTime * 1.1 + aSeed * 62.83;
+            pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
           }
+
+          if (uPointerActive > 0.5) {
+            vec2 diff = pos - uPointer;
+            float dist = length(diff);
+            if (dist < 70.0 && dist > 0.001) {
+              float force = (70.0 - dist) / 70.0;
+              pos += normalize(diff) * force * 16.0 * (1.0 - smoothM * 0.4);
+            }
+          }
+
+          float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
+          float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
+          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.97 + 0.14 * sin(uTime * 1.8 + aSeed * 62.83));
+          float arrangedBoost = mix(1.0, 1.25, smoothM);
+          vColor = richColor * arrangedBoost * twinkle + vec3(surgeGlow * 0.45);
+          sizeMult = mix(1.0, 1.12, smoothM) + surgeGlow * 0.35;
+          vAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
         }
 
         vec2 clip = vec2(
@@ -448,7 +419,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.4, 5.6);
+        gl_PointSize = clamp(aSize * sizeMult, 1.5, 5.8);
       }
     `;
 
@@ -461,8 +432,8 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        float grain = smoothstep(1.0, 0.25, d);
-        gl_FragColor = vec4(vColor, vAlpha * grain);
+        float grain = smoothstep(1.0, 0.2, d);
+        gl_FragColor = vec4(vColor * (0.95 + 0.25 * grain), clamp(vAlpha * grain, 0.0, 1.0));
       }
     `;
 
@@ -483,9 +454,7 @@
       aStart: gl.getAttribLocation(prog, "aStart"),
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
-      aIluTarget: gl.getAttribLocation(prog, "aIluTarget"),
       aColor: gl.getAttribLocation(prog, "aColor"),
-      aIluColor: gl.getAttribLocation(prog, "aIluColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
       aSize: gl.getAttribLocation(prog, "aSize"),
@@ -493,7 +462,6 @@
       uTime: gl.getUniformLocation(prog, "uTime"),
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
       uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
-      uIluTime: gl.getUniformLocation(prog, "uIluTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
       uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
@@ -505,9 +473,7 @@
       start: gl.createBuffer(),
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
-      iluTarget: gl.createBuffer(),
       color: gl.createBuffer(),
-      iluColor: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
       size: gl.createBuffer()
@@ -518,112 +484,6 @@
       gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-    }
-
-    // Generates "I 🩶 U" target points with a vector heart and crisp typography
-    function buildIluTargets(w, h, dpr, count) {
-      const offW = 720;
-      const offH = 320;
-      const off = document.createElement("canvas");
-      off.width = offW;
-      off.height = offH;
-      const ctx = off.getContext("2d");
-
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, offW, offH);
-
-      // Draw "I" on the left (red channel marker)
-      ctx.fillStyle = "#ff0000";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "700 175px Georgia, 'Times New Roman', serif";
-      ctx.fillText("I", 135, 168);
-
-      // Draw bold heart in the center (green channel marker for 🩶 silver-grey shading)
-      ctx.save();
-      ctx.translate(360, 166);
-      const s = 1.05;
-      ctx.beginPath();
-      ctx.moveTo(0, -34 * s);
-      ctx.bezierCurveTo(-48 * s, -92 * s, -124 * s, -48 * s, -124 * s, 14 * s);
-      ctx.bezierCurveTo(-124 * s, 68 * s, -56 * s, 104 * s, 0, 134 * s);
-      ctx.bezierCurveTo(56 * s, 104 * s, 124 * s, 68 * s, 124 * s, 14 * s);
-      ctx.bezierCurveTo(124 * s, -48 * s, 48 * s, -92 * s, 0, -34 * s);
-      ctx.closePath();
-      ctx.fillStyle = "#00ff00";
-      ctx.fill();
-      ctx.restore();
-
-      // Draw "U" on the right (blue channel marker)
-      ctx.fillStyle = "#0000ff";
-      ctx.fillText("U", 585, 168);
-
-      const data = ctx.getImageData(0, 0, offW, offH).data;
-      const iluPoints = [];
-
-      for (let y = 0; y < offH; y += 2) {
-        for (let x = 0; x < offW; x += 2) {
-          const idx = (y * offW + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-          if (r > 80 || g > 80 || b > 80) {
-            const isHeart = g > r && g > b;
-            iluPoints.push({
-              nx: x / offW,
-              ny: y / offH,
-              isHeart
-            });
-          }
-        }
-      }
-
-      const targetW = Math.min(w * 0.94, 620);
-      const targetH = targetW * (offH / offW);
-      const offsetX = (w - targetW) * 0.5;
-      const offsetY = (h - targetH) * 0.5;
-
-      const iluTargetArr = new Float32Array(count * 2);
-      const iluColorArr = new Float32Array(count * 3);
-
-      for (let i = 0; i < count; i++) {
-        // Reserve ~4% of particles as ambient stardust around "I 🩶 U"
-        if (i % 25 === 0 || iluPoints.length === 0) {
-          const ang = Math.random() * Math.PI * 2;
-          const rx = (0.15 + Math.random() * 0.34) * w;
-          const ry = (0.1 + Math.random() * 0.24) * h;
-          iluTargetArr[i * 2] = (w * 0.5 + Math.cos(ang) * rx) * dpr;
-          iluTargetArr[i * 2 + 1] = (h * 0.5 + Math.sin(ang) * ry) * dpr;
-
-          iluColorArr[i * 3] = 0.85;
-          iluColorArr[i * 3 + 1] = 0.88;
-          iluColorArr[i * 3 + 2] = 0.94;
-          continue;
-        }
-
-        const p = iluPoints[i % iluPoints.length];
-        const jitterX = (Math.random() - 0.5) * 2.4;
-        const jitterY = (Math.random() - 0.5) * 2.4;
-
-        iluTargetArr[i * 2] = (offsetX + p.nx * targetW + jitterX) * dpr;
-        iluTargetArr[i * 2 + 1] = (offsetY + p.ny * targetH + jitterY) * dpr;
-
-        if (p.isHeart) {
-          // Metallic silver-grey heart (🩶) with subtle specular variation
-          const shade = 0.64 + Math.random() * 0.34;
-          iluColorArr[i * 3] = shade * 0.94;
-          iluColorArr[i * 3 + 1] = shade * 0.97;
-          iluColorArr[i * 3 + 2] = Math.min(1.0, shade * 1.04);
-        } else {
-          // Warm champagne-gold "I" and "U"
-          const glow = 0.86 + Math.random() * 0.14;
-          iluColorArr[i * 3] = 0.98 * glow;
-          iluColorArr[i * 3 + 1] = 0.86 * glow;
-          iluColorArr[i * 3 + 2] = 0.68 * glow;
-        }
-      }
-
-      return { iluTargetArr, iluColorArr };
     }
 
     const img = new Image();
@@ -647,12 +507,12 @@
 
       let drawW = w * 0.92;
       let drawH = drawW / imgAspect;
-      if (drawH > h * 0.86) {
-        drawH = h * 0.86;
+      if (drawH > h * 0.82) {
+        drawH = h * 0.82;
         drawW = drawH * imgAspect;
       }
       const startX = (w - drawW) / 2;
-      const startY = (h - drawH) / 2;
+      const startY = (h - drawH) / 2 - Math.min(20, h * 0.025);
 
       const sampleW = Math.min(200, Math.max(130, Math.round(drawW / 2.1)));
       const stepPx = drawW / sampleW;
@@ -676,9 +536,9 @@
         for (let x = 0; x < sampleW; x++) {
           const i = y * sampleW + x;
           const idx = i * 4;
-          const r = px[idx] / 255;
-          const g = px[idx + 1] / 255;
-          const b = px[idx + 2] / 255;
+          const rRaw = px[idx] / 255;
+          const gRaw = px[idx + 1] / 255;
+          const bRaw = px[idx + 2] / 255;
           const lum = lumMap[i];
 
           let edge = 0;
@@ -690,37 +550,47 @@
 
           if (lum < 0.035 && edge < 0.12) continue;
 
-          const keepProb = lum > 0.45 ? 0.92 : lum > 0.2 ? 0.72 : lum > 0.08 ? 0.48 : 0.35;
+          const keepProb = lum > 0.45 ? 0.94 : lum > 0.2 ? 0.78 : lum > 0.08 ? 0.56 : 0.42;
           if (Math.random() > keepProb) continue;
 
           const jx = (Math.random() - 0.5) * stepPx * 1.15;
           const jy = (Math.random() - 0.5) * stepPx * 1.15;
 
-          const boost = lum < 0.16 ? 1.55 : 1.14;
+          const avg = (rRaw + gRaw + bRaw) / 3;
+          const satGain = 1.38;
+          const brightGain = lum < 0.2 ? 1.75 : 1.28;
+          const r = Math.min(1, (avg + (rRaw - avg) * satGain) * brightGain + 0.04);
+          const g = Math.min(1, (avg + (gRaw - avg) * satGain) * brightGain + 0.03);
+          const b = Math.min(1, (avg + (bRaw - avg) * satGain) * brightGain + 0.02);
+
           points.push({
             x: startX + (x + 0.5) * stepPx + jx,
             y: startY + (y + 0.5) * stepPx + jy,
-            r: Math.min(1, r * boost + 0.05),
-            g: Math.min(1, g * boost + 0.04),
-            b: Math.min(1, b * boost + 0.02),
+            r,
+            g,
+            b,
             isDust: 0.0,
-            size: (1.45 + lum * 1.05) * dpr
+            size: (1.5 + lum * 1.1) * dpr
           });
 
-          if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.055) {
+          if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.06) {
             const ang = Math.random() * Math.PI * 2;
             const dist = stepPx * (2.5 + Math.random() * 14.0);
             const dx = startX + (x + 0.5) * stepPx + Math.cos(ang) * dist;
             const dy = startY + (y + 0.5) * stepPx + Math.sin(ang) * dist;
             if (dx >= startX && dx <= startX + drawW && dy >= startY && dy <= startY + drawH) {
+              const huePick = i % 3;
+              const dr = huePick === 0 ? 1.0 : huePick === 1 ? 1.0 : 0.95;
+              const dg = huePick === 0 ? 0.85 : huePick === 1 ? 0.68 : 0.92;
+              const db = huePick === 0 ? 0.45 : huePick === 1 ? 0.78 : 0.55;
               points.push({
                 x: dx,
                 y: dy,
-                r: 1.0,
-                g: 0.9,
-                b: 0.68,
+                r: dr,
+                g: dg,
+                b: db,
                 isDust: 1.0,
-                size: (1.35 + Math.random() * 1.15) * dpr
+                size: (1.4 + Math.random() * 1.15) * dpr
               });
             }
           }
@@ -788,28 +658,21 @@
         sizeArr[i] = p.size;
       }
 
-      const { iluTargetArr, iluColorArr } = buildIluTargets(w, h, dpr, count);
-
       uploadAttr(bufs.start, locs.aStart, 2, startArr);
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
-      uploadAttr(bufs.iluTarget, locs.aIluTarget, 2, iluTargetArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
-      uploadAttr(bufs.iluColor, locs.aIluColor, 3, iluColorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
       uploadAttr(bufs.size, locs.aSize, 1, sizeArr);
 
       ready = true;
-      if (pendingStart) launchCanvas();
     }
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const GATHER_END_SEC = 1.25;
-    // Flower finishes settling around ~3.1s after sphere blast
-    const FLOWER_SETTLE_READY_SEC = 3.1;
     let elapsedSec = 0;
 
     function render(now) {
@@ -819,25 +682,15 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      // Show "Touch me" when sphere forms
       if (!blasted && !hintShown && elapsedSec > GATHER_END_SEC * 0.7) {
         hintShown = true;
-        sphereHint.textContent = "Touch me";
         sphereHint.classList.remove("hidden");
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
-      // Show "Touch again" once the flower animation has finished forming
-      if (
-        blasted &&
-        !iluTriggered &&
-        !flowerHintShown &&
-        elapsedSec - blastTimeSec >= FLOWER_SETTLE_READY_SEC
-      ) {
-        flowerHintShown = true;
-        sphereHint.textContent = "Touch again";
-        sphereHint.classList.remove("hidden");
-        requestAnimationFrame(() => sphereHint.classList.add("visible"));
+      if (blasted && !captionShown && elapsedSec - blastTimeSec > 2.4) {
+        captionShown = true;
+        finalCaption.classList.add("visible");
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -849,7 +702,6 @@
       gl.uniform1f(locs.uTime, elapsedSec);
       gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
       gl.uniform1f(locs.uBlastTime, blastTimeSec);
-      gl.uniform1f(locs.uIluTime, iluTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
@@ -861,33 +713,16 @@
       requestAnimationFrame(render);
     }
 
-    function handleCanvasTap(e) {
-      if (!started) return;
-
-      // Tap 1: Blast the rotating sphere into the flower image
-      if (!blasted) {
-        const cx = window.innerWidth * 0.5;
-        const cy = window.innerHeight * 0.5;
-        const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
-        const dx = e.clientX - cx;
-        const dy = e.clientY - cy;
-        if (Math.hypot(dx, dy) <= hitRadius) {
-          blasted = true;
-          blastTimeSec = elapsedSec;
-          sphereHint.classList.remove("visible");
-          sphereHint.classList.add("hidden");
-        }
-        return;
-      }
-
-      // Tap 2: Once the flower animation is done, touching it morphs into "I 🩶 U"
-      if (
-        blasted &&
-        !iluTriggered &&
-        elapsedSec - blastTimeSec >= FLOWER_SETTLE_READY_SEC
-      ) {
-        iluTriggered = true;
-        iluTimeSec = elapsedSec;
+    function triggerSphereBlast(e) {
+      if (!started || blasted) return;
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.5;
+      const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      if (Math.hypot(dx, dy) <= hitRadius) {
+        blasted = true;
+        blastTimeSec = elapsedSec;
         sphereHint.classList.remove("visible");
         sphereHint.classList.add("hidden");
       }
@@ -899,30 +734,22 @@
       pointer.active = true;
     }
 
-    function launchCanvas() {
-      started = true;
-      touchPage.classList.add("fade-out");
-      setTimeout(() => {
-        touchPage.classList.add("hidden");
-      }, 450);
-      requestAnimationFrame(render);
-    }
-
     continueArrowBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (started) return;
-      if (ready) {
-        launchCanvas();
-      } else {
-        pendingStart = true;
-        continueArrowBtn.querySelector("span").textContent = "Loading...";
+      if (!started && ready) {
+        started = true;
+        touchPage.classList.add("fade-out");
+        setTimeout(() => {
+          touchPage.classList.add("hidden");
+        }, 450);
+        requestAnimationFrame(render);
       }
     });
 
     window.addEventListener("pointerdown", (e) => {
       if (!started) return;
       updatePointer(e);
-      handleCanvasTap(e);
+      triggerSphereBlast(e);
     });
     window.addEventListener("pointermove", (e) => {
       if (started) updatePointer(e);
