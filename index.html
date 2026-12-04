@@ -246,7 +246,16 @@
   <script>
     const IMAGE_SRC = "black.png";
     const FIRST_WORDS = "I will love you until these flowers destroy";
-    const SECOND_PARAGRAPH = "Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu — Miss Archanamadhuu";
+    // Structured as poetic lines and stanzas so the particle poem reads with lyrical rhythm
+    const POEM_LINES = [
+      "Ninak ee flowers destory cheyann pattuvegil ni cheyy,",
+      "appo njn ninne love cheyunne nirtham …",
+      "",
+      "ithu destory cheyannell njn thanne vicharikanam,",
+      "so that means you can’t stop me from loving youu",
+      "",
+      "— Miss Archanamadhuu"
+    ];
     const MAX_DOTS = 60000;
 
     const canvas = document.getElementById("c");
@@ -443,29 +452,29 @@
               curSize = mix(curSize, (aIsHeart > 0.5 ? 1.56 : 1.42) * heartBeat, smoothH);
               curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              // 82% of particles (aSeed > 0.18) fall down from "I 🩶 U" and form a crisp, readable paragraph below,
-              // while 18% remain up top keeping "I 🩶 U" clearly visible on the same screen
-              if (uParaMorphTime >= 0.0 && aSeed > 0.18) {
+              // Particles fall down from "I 🩶 U" and form the poetic stanzas below
+              if (uParaMorphTime >= 0.0 && aSeed > 0.16) {
                 float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = fract(aSeed * 9.17) * 0.32;
+                float pDelay = fract(aSeed * 9.17) * 0.34;
                 float localT = max(0.0, sincePara - pDelay);
 
-                float fallPhase = clamp(localT / 1.2, 0.0, 1.0);
+                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
                 float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
                 float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 65.0 * sin(fallPhase * 2.5);
                 float slowDropY = slowFallCurve * (uRes.y * 0.24 + fract(aSeed * 7.7) * uRes.y * 0.09);
                 vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
 
-                float formProg = clamp((localT - 0.8) / 2.1, 0.0, 1.0);
+                float formProg = clamp((localT - 0.85) / 2.2, 0.0, 1.0);
                 float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
 
                 pos = mix(fallenPos, aParaTarget, smoothP);
 
-                // Crisp, steady warm-ivory/gold tone and smaller dot size so every letter of the paragraph reads cleanly
-                vec3 crispParaCol = vec3(1.0, 0.93, 0.76) * 1.32;
+                // Soft poetic shimmer across the formed stanzas while keeping strokes crisp and readable
+                float poemShimmer = 0.92 + 0.18 * sin(uTime * 2.2 - aParaTarget.y * 0.008 + aSeed * 6.28);
+                vec3 poemGold = mix(vec3(1.0, 0.91, 0.72), vec3(1.0, 0.81, 0.74), fract(aSeed * 5.37) * 0.3) * (1.32 * poemShimmer);
 
-                vColor = mix(curCol, crispParaCol, smoothP);
-                sizeMult = mix(curSize, 0.86, smoothP);
+                vColor = mix(curCol, poemGold, smoothP);
+                sizeMult = mix(curSize, 0.92 * poemShimmer, smoothP);
                 vAlpha = mix(curAlpha, 1.0, smoothP);
               } else {
                 pos = heartPos;
@@ -516,8 +525,8 @@
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
         float core = smoothstep(1.0, 0.15, d);
-        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.38;
-        gl_FragColor = vec4(vColor * (0.96 + 0.32 * core + halo), clamp(vAlpha * (core + halo * 0.45), 0.0, 1.0));
+        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.42;
+        gl_FragColor = vec4(vColor * (0.96 + 0.34 * core + halo), clamp(vAlpha * (core + halo * 0.48), 0.0, 1.0));
       }
     `;
 
@@ -642,7 +651,70 @@
       return coords;
     }
 
-    // Larger, bolder "I 🩶 U" positioned near 1/4 from the top
+    // Render POEM_LINES as poetic stanzas with stanza breaks below "I 🩶 U"
+    function samplePoemPoints(w, h) {
+      const tCanvas = document.createElement("canvas");
+      tCanvas.width = Math.max(320, Math.floor(w));
+      tCanvas.height = Math.max(240, Math.floor(h));
+      const ctx = tCanvas.getContext("2d");
+
+      let fontSize = Math.min(23, Math.max(15, Math.floor(w * 0.041)));
+      ctx.font = `600 ${fontSize}px 'Quicksand', sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const maxWidth = w * 0.9;
+      const renderedRows = [];
+
+      for (const rawLine of POEM_LINES) {
+        if (rawLine === "") {
+          renderedRows.push({ type: "break" });
+          continue;
+        }
+        const wrapped = wrapCanvasLines(ctx, rawLine, maxWidth);
+        for (const sub of wrapped) {
+          renderedRows.push({ type: "line", text: sub });
+        }
+      }
+
+      const lineStep = fontSize * 1.42;
+      const stanzaBreakStep = fontSize * 0.72;
+      let totalHeight = 0;
+      renderedRows.forEach((row, idx) => {
+        if (idx > 0) {
+          totalHeight += row.type === "break" ? stanzaBreakStep : lineStep;
+        }
+      });
+
+      const centerYRatio = h < 620 ? 0.65 : 0.62;
+      let curY = h * centerYRatio - totalHeight * 0.5;
+
+      ctx.fillStyle = "#ffffff";
+      renderedRows.forEach((row, idx) => {
+        if (idx > 0) {
+          curY += row.type === "break" ? stanzaBreakStep : lineStep;
+        }
+        if (row.type === "line") {
+          ctx.fillText(row.text, w * 0.5, curY);
+        }
+      });
+
+      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
+      const coords = [];
+      for (let y = 0; y < tCanvas.height; y += 1) {
+        for (let x = 0; x < tCanvas.width; x += 1) {
+          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
+          if (alpha > 115) {
+            coords.push({
+              x: x + (Math.random() - 0.5) * 0.35,
+              y: y + (Math.random() - 0.5) * 0.35
+            });
+          }
+        }
+      }
+      return coords;
+    }
+
     function sampleBigHeartPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -841,8 +913,7 @@
       const heartCoords = sampleBigHeartPoints(w, h);
       const hLen = Math.max(1, heartCoords.length);
 
-      // Clean, sharp Quicksand font with generous line spacing and 1px sampling step so every letter is ultra-clear and readable
-      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.044, 17, 25, 1, 0.62, "'Quicksand', sans-serif", 0.25, 1.48);
+      const paraCoords = samplePoemPoints(w, h);
       const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
@@ -875,9 +946,8 @@
         heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.0) * dpr;
         isHeartArr[i] = hc.isHeart;
 
-        // Minimal jitter (0.35px) keeps the paragraph strokes razor-sharp
-        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 0.35) * dpr;
-        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 0.35) * dpr;
+        paraTargetArr[i * 2] = pc.x * dpr;
+        paraTargetArr[i * 2 + 1] = pc.y * dpr;
 
         const side = i % 4;
         let sx, sy;
