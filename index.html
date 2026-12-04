@@ -262,7 +262,6 @@
     let dotCount = 0;
     let pointer = { x: -9999, y: -9999, active: false };
 
-    // Stage flags & timestamps
     let blasted = false;
     let blastTimeSec = -1;
     let textMorphed = false;
@@ -354,7 +353,6 @@
         vec2 pos;
         float sizeMult = 1.0;
 
-        // Stage 1: Sphere gathering & rotation
         if (uBlastTime < 0.0) {
           float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
@@ -365,7 +363,6 @@
           vColor = richColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.35 + frontLight * 0.65);
         } else {
-          // Stage 2: Blast -> Flower bouquet
           float sinceBlast = max(0.0, uTime - uBlastTime);
           float blastDuration = 0.85;
           float settleStart = 0.55;
@@ -411,7 +408,6 @@
           vec3 roseGold = vec3(1.0, 0.68, 0.78);
           vec3 glowingWordsCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
 
-          // Stage 3: Touch flowers -> Centered glowing words
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float tDelay = aSeed * 0.35;
@@ -427,7 +423,6 @@
             float curSize = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
             float curAlpha = mix(flowerAlpha, 1.0, smoothT);
 
-            // Stage 4: Touch words -> Particle "I 🩶 U" at 1/4 from top
             if (uHeartMorphTime >= 0.0) {
               float sinceHeart = max(0.0, uTime - uHeartMorphTime);
               float hDelay = aSeed * 0.3;
@@ -448,21 +443,20 @@
               curSize = mix(curSize, (aIsHeart > 0.5 ? 1.52 : 1.38) * heartBeat, smoothH);
               curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              // Stage 5: Touch "I 🩶 U" -> Break & fall slowly into the final paragraph
-              if (uParaMorphTime >= 0.0) {
+              // Only some particles (aSeed > 0.32) fall down from "I 🩶 U" to form the paragraph below,
+              // while the remaining particles stay forming "I 🩶 U" at 1/4 from top on the same page
+              if (uParaMorphTime >= 0.0 && aSeed > 0.32) {
                 float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = aSeed * 0.28;
+                float pDelay = fract(aSeed * 9.17) * 0.35;
                 float localT = max(0.0, sincePara - pDelay);
 
-                // Break outward slightly & fall slowly downward
-                float breakFall = clamp(localT / 1.35, 0.0, 1.0);
-                float slowFallCurve = breakFall * breakFall * (2.2 - 1.2 * breakFall);
-                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 95.0 * sin(breakFall * 2.4);
-                float slowDropY = slowFallCurve * (uRes.y * 0.42 + aSeed * uRes.y * 0.16);
+                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
+                float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
+                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 75.0 * sin(fallPhase * 2.5);
+                float slowDropY = slowFallCurve * (uRes.y * 0.26 + fract(aSeed * 7.7) * uRes.y * 0.1);
                 vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
 
-                // Slowly assemble from fallen particles into the paragraph
-                float formProg = clamp((localT - 0.95) / 2.35, 0.0, 1.0);
+                float formProg = clamp((localT - 0.85) / 2.25, 0.0, 1.0);
                 float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
 
                 pos = mix(fallenPos, aParaTarget, smoothP);
@@ -471,7 +465,7 @@
                 vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
 
                 vColor = mix(curCol, paraGold, smoothP);
-                sizeMult = mix(curSize, 1.15 * paraPulse, smoothP);
+                sizeMult = mix(curSize, 1.14 * paraPulse, smoothP);
                 vAlpha = mix(curAlpha, 0.98, smoothP);
               } else {
                 pos = heartPos;
@@ -648,7 +642,6 @@
       return coords;
     }
 
-    // Sample big "I 🩶 U" at 1/4 from the top of the screen
     function sampleBigHeartPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -657,11 +650,10 @@
 
       const cy = h * 0.25;
       const cx = w * 0.5;
-      const letterSize = Math.min(96, Math.max(54, Math.floor(w * 0.16)));
-      const heartRadius = letterSize * 0.46;
-      const spacing = letterSize * 0.92;
+      const letterSize = Math.min(92, Math.max(52, Math.floor(w * 0.15)));
+      const heartRadius = letterSize * 0.45;
+      const spacing = letterSize * 0.9;
 
-      // Draw "I" and "U" in Red channel so shader can color them warm gold
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -669,7 +661,6 @@
       ctx.fillText("I", cx - spacing, cy);
       ctx.fillText("U", cx + spacing, cy);
 
-      // Draw classic curved heart in Green channel so shader colors it silver-grey 🩶
       ctx.fillStyle = "rgb(0, 255, 0)";
       ctx.beginPath();
       const topCurveHeight = heartRadius * 0.35;
@@ -849,7 +840,8 @@
       const heartCoords = sampleBigHeartPoints(w, h);
       const hLen = Math.max(1, heartCoords.length);
 
-      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.056, 20, 32, 2, 0.54);
+      // Position paragraph below "I 🩶 U" (which sits at 0.25) so both fit cleanly on one screen
+      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 7, 0.052, 18, 28, 2, 0.64);
       const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
@@ -945,7 +937,6 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      // Show "Touch me" at each interactive stage
       if (!blasted && currentHintStage < 1 && elapsedSec > GATHER_END_SEC * 0.7) {
         currentHintStage = 1;
         showHint();
@@ -988,7 +979,6 @@
       const cx = window.innerWidth * 0.5;
       const cy = window.innerHeight * 0.5;
 
-      // 1. Touch sphere -> blast into flowers
       if (!blasted) {
         const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
         if (Math.hypot(e.clientX - cx, e.clientY - cy) <= hitRadius) {
@@ -999,7 +989,6 @@
         return;
       }
 
-      // 2. Touch flowers -> centered glowing words
       if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
         textMorphed = true;
         textMorphTimeSec = elapsedSec;
@@ -1007,7 +996,6 @@
         return;
       }
 
-      // 3. Touch words -> "I 🩶 U" at 1/4 from top
       if (textMorphed && !heartMorphed && elapsedSec - textMorphTimeSec > 1.3) {
         heartMorphed = true;
         heartMorphTimeSec = elapsedSec;
@@ -1015,7 +1003,6 @@
         return;
       }
 
-      // 4. Touch particle "I 🩶 U" (around 1/4 from top) -> break, fall slowly, and arrange into paragraph
       if (heartMorphed && !paraMorphed && elapsedSec - heartMorphTimeSec > 1.2) {
         const heartY = window.innerHeight * 0.25;
         const heartHitR = Math.min(window.innerWidth * 0.46, 220);
