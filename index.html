@@ -178,27 +178,27 @@
       line-height: 1;
     }
 
-    #sphere-hint {
+    .floating-hint {
       position: fixed;
-      bottom: 40px;
+      bottom: 38px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 15;
-      color: rgba(246, 220, 168, 0.92);
+      color: rgba(246, 220, 168, 0.94);
       font-family: 'Caveat', cursive;
       font-size: clamp(24px, 6vw, 30px);
       font-weight: 600;
       letter-spacing: 0.03em;
-      text-shadow: 0 0 18px rgba(244, 213, 166, 0.4);
+      text-shadow: 0 0 18px rgba(244, 213, 166, 0.42);
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.45s ease;
       animation: hintPulse 2s infinite ease-in-out;
     }
-    #sphere-hint.visible {
+    .floating-hint.visible {
       opacity: 1;
     }
-    #sphere-hint.hidden {
+    .floating-hint.hidden {
       display: none;
     }
     @keyframes hintPulse {
@@ -206,38 +206,52 @@
       50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
     }
 
-    #after-words-btn {
+    #big-heart-badge {
       position: fixed;
       top: 50%;
       left: 50%;
-      transform: translate(-50%, -50%);
+      transform: translate(-50%, -50%) scale(0.88);
       z-index: 16;
-      width: 58px;
-      height: 58px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(244, 213, 166, 0.9);
-      background: rgba(14, 18, 20, 0.78);
-      color: #fff6e6;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 24px;
-      line-height: 1;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
+      gap: 12px;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: rgba(12, 14, 16, 0.55);
+      border: 1px solid rgba(246, 220, 168, 0.35);
+      box-shadow: 0 0 32px rgba(246, 220, 168, 0.22);
+      color: #fff6e6;
+      font-family: 'Caveat', cursive;
+      font-size: clamp(42px, 11vw, 68px);
+      font-weight: 700;
+      line-height: 1;
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
-      box-shadow: 0 0 24px rgba(244, 213, 166, 0.3);
-      transition: opacity 0.65s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+      transition: opacity 0.7s ease, transform 0.35s ease, box-shadow 0.35s ease;
+      animation: heartFloat 2.8s infinite ease-in-out;
     }
-    #after-words-btn.visible {
+    #big-heart-badge.visible {
       opacity: 1;
       pointer-events: auto;
+      transform: translate(-50%, -50%) scale(1);
     }
-    #after-words-btn:hover, #after-words-btn:active {
-      background: rgba(244, 213, 166, 0.28);
-      box-shadow: 0 0 28px rgba(244, 213, 166, 0.5);
-      transform: translate(-50%, -50%) scale(1.08);
+    #big-heart-badge.hidden {
+      display: none;
+    }
+    .heart-glyph {
+      color: #c8cdd4;
+      font-size: clamp(46px, 12vw, 74px);
+      text-shadow: 0 0 22px rgba(220, 228, 238, 0.75), 0 0 38px rgba(246, 220, 168, 0.35);
+      transition: transform 0.25s ease;
+    }
+    #big-heart-badge:hover .heart-glyph,
+    #big-heart-badge:active .heart-glyph {
+      transform: scale(1.16);
+    }
+    @keyframes heartFloat {
+      0%, 100% { transform: translate(-50%, -50%) scale(0.98); }
+      50% { transform: translate(-50%, -52%) scale(1.03); }
     }
   </style>
 </head>
@@ -273,8 +287,13 @@
     </div>
   </div>
 
-  <div id="sphere-hint" class="hidden">Touch me</div>
-  <button id="after-words-btn" type="button" aria-label="Next paragraph">&rarr;</button>
+  <div id="sphere-hint" class="floating-hint hidden">Touch me</div>
+  <div id="flower-hint" class="floating-hint hidden">Touch me</div>
+  <button id="big-heart-badge" class="hidden" type="button" aria-label="I love you">
+    <span>I</span>
+    <span class="heart-glyph" aria-hidden="true">&#129293;</span>
+    <span>U</span>
+  </button>
 
   <canvas id="c"></canvas>
 
@@ -291,7 +310,8 @@
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
     const sphereHint = document.getElementById("sphere-hint");
-    const afterWordsBtn = document.getElementById("after-words-btn");
+    const flowerHint = document.getElementById("flower-hint");
+    const bigHeartBadge = document.getElementById("big-heart-badge");
 
     let started = false;
     let ready = false;
@@ -303,8 +323,9 @@
     let textMorphTimeSec = -1;
     let paraMorphed = false;
     let paraMorphTimeSec = -1;
-    let hintShown = false;
-    let nextBtnShown = false;
+    let sphereHintShown = false;
+    let flowerHintShown = false;
+    let heartShown = false;
     let startTimeMs = 0;
 
     openImageBtn.addEventListener("click", () => {
@@ -315,13 +336,17 @@
       }, 450);
     });
 
-    afterWordsBtn.addEventListener("click", (e) => {
+    function triggerHeartFallToParagraph() {
+      if (!textMorphed || paraMorphed) return;
+      paraMorphed = true;
+      paraMorphTimeSec = elapsedSec;
+      bigHeartBadge.classList.remove("visible");
+      bigHeartBadge.classList.add("hidden");
+    }
+
+    bigHeartBadge.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!paraMorphed) {
-        paraMorphed = true;
-        paraMorphTimeSec = elapsedSec;
-        afterWordsBtn.classList.remove("visible");
-      }
+      triggerHeartFallToParagraph();
     });
 
     const vsSource = `
@@ -451,17 +476,21 @@
             float curSize = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
             float curAlpha = mix(flowerAlpha, 1.0, smoothT);
 
-            // Phase 4: Morph from the glowing words into the next paragraph
+            // Phase 4: Particles fall downward like gravity first, then rise/form into the paragraph
             if (uParaMorphTime >= 0.0) {
               float sincePara = max(0.0, uTime - uParaMorphTime);
-              float pDelay = aSeed * 0.4;
-              float pProg = clamp((sincePara - pDelay) / 1.85, 0.0, 1.0);
-              float smoothP = pProg * pProg * (3.0 - 2.0 * pProg);
+              float pDelay = aSeed * 0.25;
+              float localT = max(0.0, sincePara - pDelay);
 
-              float paraArc = sin(smoothP * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
-              vec2 paraDir = normalize(aParaTarget - wordsPos + vec2(0.0001));
-              vec2 paraPerp = vec2(-paraDir.y, paraDir.x);
-              pos = mix(wordsPos, aParaTarget, smoothP) + paraPerp * paraArc * 0.25;
+              float fallPhase = clamp(localT / 0.75, 0.0, 1.0);
+              float gravityDrop = fallPhase * fallPhase * (uRes.y * 0.34 + aSeed * uRes.y * 0.14);
+              float swayX = sin(localT * 6.5 + aSeed * 25.13) * 22.0 * fallPhase;
+              vec2 fallenPos = wordsPos + vec2(swayX, gravityDrop);
+
+              float formProg = clamp((localT - 0.55) / 1.95, 0.0, 1.0);
+              float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
+
+              pos = mix(fallenPos, aParaTarget, smoothP);
 
               float paraPulse = 0.88 + 0.26 * sin(uTime * 2.4 - aParaTarget.y * 0.006 + aSeed * 6.28);
               vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
@@ -847,15 +876,22 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      if (!blasted && !hintShown && elapsedSec > GATHER_END_SEC * 0.7) {
-        hintShown = true;
+      if (!blasted && !sphereHintShown && elapsedSec > GATHER_END_SEC * 0.7) {
+        sphereHintShown = true;
         sphereHint.classList.remove("hidden");
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
-      if (textMorphed && !paraMorphed && !nextBtnShown && elapsedSec - textMorphTimeSec > 2.0) {
-        nextBtnShown = true;
-        afterWordsBtn.classList.add("visible");
+      if (blasted && !textMorphed && !flowerHintShown && elapsedSec - blastTimeSec > 2.6) {
+        flowerHintShown = true;
+        flowerHint.classList.remove("hidden");
+        requestAnimationFrame(() => flowerHint.classList.add("visible"));
+      }
+
+      if (textMorphed && !paraMorphed && !heartShown && elapsedSec - textMorphTimeSec > 1.9) {
+        heartShown = true;
+        bigHeartBadge.classList.remove("hidden");
+        requestAnimationFrame(() => bigHeartBadge.classList.add("visible"));
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -895,6 +931,8 @@
       } else if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
         textMorphed = true;
         textMorphTimeSec = elapsedSec;
+        flowerHint.classList.remove("visible");
+        flowerHint.classList.add("hidden");
       }
     }
 
