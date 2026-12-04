@@ -6,7 +6,7 @@
   <title>For You</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -245,21 +245,8 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    // Your uploaded second photo filename in the same folder as index.html
-    const BG_IMAGE_SRC = "memory.jpg";
-
-    const FIRST_WORDS = "I will love you until these flowers destroy";
-    const POEM_LINES = [
-      "Ninak ee flowers destory cheyann pattuvegil ni cheyy,",
-      "appo njn ninne love cheyunne nirtham …",
-      "",
-      "ithu destory cheyannell njn thanne vicharikanam,",
-      "so that means you can’t stop me from loving youu",
-      "",
-      "— Miss Archanamadhuu"
-    ];
-    const MAX_DOTS = 65000;
-    const BG_PHOTO_DOTS = 18000;
+    const FINAL_WORDS = "I will love you until these flowers destroy";
+    const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
@@ -278,10 +265,6 @@
     let blastTimeSec = -1;
     let textMorphed = false;
     let textMorphTimeSec = -1;
-    let heartMorphed = false;
-    let heartMorphTimeSec = -1;
-    let paraMorphed = false;
-    let paraMorphTimeSec = -1;
 
     let currentHintStage = 0;
     let startTimeMs = 0;
@@ -310,12 +293,6 @@
       attribute vec3 aSphere;
       attribute vec2 aTarget;
       attribute vec2 aTextTarget;
-      attribute vec2 aHeartTarget;
-      attribute float aIsHeart;
-      attribute vec2 aParaTarget;
-      attribute vec2 aBgPhotoTarget;
-      attribute vec3 aBgPhotoCol;
-      attribute float aIsBgPhoto;
       attribute vec3 aColor;
       attribute float aDust;
       attribute float aSeed;
@@ -326,8 +303,6 @@
       uniform float uGatherEnd;
       uniform float uBlastTime;
       uniform float uTextMorphTime;
-      uniform float uHeartMorphTime;
-      uniform float uParaMorphTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -340,52 +315,10 @@
       vec3 boostColor(vec3 c, float satBoost, float brightBoost) {
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
         vec3 sat = mix(vec3(lum), c, satBoost);
-        return clamp(sat * brightBoost, 0.0, 1.45);
+        return clamp(sat * brightBoost, 0.0, 1.35);
       }
 
       void main() {
-        // Second image blooms outward brightly in the background when "I 🩶 U" is touched
-        if (aIsBgPhoto > 0.5) {
-          if (uParaMorphTime < 0.0) {
-            gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
-            gl_PointSize = 0.0;
-            vColor = vec3(0.0);
-            vAlpha = 0.0;
-            return;
-          }
-
-          float sinceBg = max(0.0, uTime - uParaMorphTime);
-          float bgDelay = aSeed * 0.35;
-          float bgProg = clamp((sinceBg - bgDelay) / 2.1, 0.0, 1.0);
-          float bloomEase = bgProg * bgProg * (3.0 - 2.0 * bgProg);
-
-          vec2 photoCenter = uRes * 0.5;
-          vec2 relFromCenter = aBgPhotoTarget - photoCenter;
-          float distNorm = clamp(length(relFromCenter) / max(1.0, min(uRes.x, uRes.y) * 0.45), 0.0, 1.5);
-
-          // Blooming expansion from center outward with a gentle petal/budding wave
-          float budWave = sin(bloomEase * 3.14159 - distNorm * 1.4) * 0.06 * (1.0 - bloomEase * 0.6);
-          float bloomScale = mix(0.45, 1.04, bloomEase) + budWave;
-          vec2 bloomPos = photoCenter + relFromCenter * bloomScale;
-
-          // Subtle ongoing bloom breathing once opened
-          float afterBloom = max(0.0, sinceBg - 2.1);
-          float gentleBreath = 1.0 + sin(afterBloom * 1.4 + distNorm * 1.2) * 0.022 * smoothstep(0.0, 1.0, afterBloom);
-          bloomPos = photoCenter + (bloomPos - photoCenter) * gentleBreath;
-
-          vec2 bgClip = vec2(
-            (bloomPos.x / uRes.x) * 2.0 - 1.0,
-            1.0 - (bloomPos.y / uRes.y) * 2.0
-          );
-
-          gl_Position = vec4(bgClip, 0.0, 1.0);
-          gl_PointSize = clamp(aSize * (0.75 + 0.45 * bloomEase), 1.6, 5.2);
-          float bloomGlow = 1.28 + 0.25 * sin(uTime * 2.6 - distNorm * 2.0 + aSeed * 6.28);
-          vColor = boostColor(aBgPhotoCol, 1.35, bloomGlow);
-          vAlpha = smoothstep(0.0, 0.35, bgProg) * 0.78;
-          return;
-        }
-
         float gatherDelay = aSeed * 0.45;
 
         float cy = cos(uRotY), sy = sin(uRotY);
@@ -474,66 +407,11 @@
             float arcLift = sin(smoothT * 3.14159) * 28.0 * (0.3 + 0.7 * aSeed);
             vec2 textDir = normalize(aTextTarget - flowerPos + vec2(0.0001));
             vec2 perp = vec2(-textDir.y, textDir.x);
-            vec2 wordsPos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
+            pos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
 
-            vec3 curCol = mix(flowerCol, glowingWordsCol, smoothT);
-            float curSize = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
-            float curAlpha = mix(flowerAlpha, 1.0, smoothT);
-
-            if (uHeartMorphTime >= 0.0) {
-              float sinceHeart = max(0.0, uTime - uHeartMorphTime);
-              float hDelay = aSeed * 0.3;
-              float hProg = clamp((sinceHeart - hDelay) / 1.45, 0.0, 1.0);
-              float smoothH = hProg * hProg * (3.0 - 2.0 * hProg);
-
-              float heartArc = sin(smoothH * 3.14159) * 26.0 * (0.3 + 0.7 * aSeed);
-              vec2 hDir = normalize(aHeartTarget - wordsPos + vec2(0.0001));
-              vec2 hPerp = vec2(-hDir.y, hDir.x);
-              vec2 heartPos = mix(wordsPos, aHeartTarget, smoothH) + hPerp * heartArc * 0.25;
-
-              float heartBeat = 0.92 + 0.24 * sin(uTime * 3.4 + aSeed * 6.28);
-              vec3 silverGreyHeart = vec3(0.86, 0.90, 0.96) * (1.48 * heartBeat);
-              vec3 letterGold = vec3(1.0, 0.88, 0.62) * (1.38 * heartBeat);
-              vec3 targetHeartCol = aIsHeart > 0.5 ? silverGreyHeart : letterGold;
-
-              curCol = mix(curCol, targetHeartCol, smoothH);
-              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.62 : 1.38) * heartBeat, smoothH);
-              curAlpha = mix(curAlpha, 1.0, smoothH);
-
-              if (uParaMorphTime >= 0.0 && aSeed > 0.16) {
-                float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = fract(aSeed * 9.17) * 0.34;
-                float localT = max(0.0, sincePara - pDelay);
-
-                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
-                float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
-                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 65.0 * sin(fallPhase * 2.5);
-                float slowDropY = slowFallCurve * (uRes.y * 0.24 + fract(aSeed * 7.7) * uRes.y * 0.09);
-                vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
-
-                float formProg = clamp((localT - 0.85) / 2.2, 0.0, 1.0);
-                float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
-
-                pos = mix(fallenPos, aParaTarget, smoothP);
-
-                float poemShimmer = 0.92 + 0.18 * sin(uTime * 2.2 - aParaTarget.y * 0.008 + aSeed * 6.28);
-                vec3 poemGold = mix(vec3(1.0, 0.91, 0.72), vec3(1.0, 0.81, 0.74), fract(aSeed * 5.37) * 0.3) * (1.32 * poemShimmer);
-
-                vColor = mix(curCol, poemGold, smoothP);
-                sizeMult = mix(curSize, 0.92 * poemShimmer, smoothP);
-                vAlpha = mix(curAlpha, 1.0, smoothP);
-              } else {
-                pos = heartPos;
-                vColor = curCol;
-                sizeMult = curSize;
-                vAlpha = curAlpha;
-              }
-            } else {
-              pos = wordsPos;
-              vColor = curCol;
-              sizeMult = curSize;
-              vAlpha = curAlpha;
-            }
+            vColor = mix(flowerCol, glowingWordsCol, smoothT);
+            sizeMult = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
+            vAlpha = mix(flowerAlpha, 1.0, smoothT);
           } else {
             pos = flowerPos;
             vColor = flowerCol;
@@ -557,7 +435,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.8);
+        gl_PointSize = clamp(aSize * sizeMult, 1.4, 6.4);
       }
     `;
 
@@ -570,9 +448,9 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        float core = smoothstep(1.0, 0.15, d);
-        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.42;
-        gl_FragColor = vec4(vColor * (0.96 + 0.34 * core + halo), clamp(vAlpha * (core + halo * 0.48), 0.0, 1.0));
+        float core = smoothstep(1.0, 0.12, d);
+        float halo = pow(max(0.0, 1.0 - d), 1.6) * 0.45;
+        gl_FragColor = vec4(vColor * (0.95 + 0.35 * core + halo), clamp(vAlpha * (core + halo * 0.5), 0.0, 1.0));
       }
     `;
 
@@ -594,12 +472,6 @@
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
       aTextTarget: gl.getAttribLocation(prog, "aTextTarget"),
-      aHeartTarget: gl.getAttribLocation(prog, "aHeartTarget"),
-      aIsHeart: gl.getAttribLocation(prog, "aIsHeart"),
-      aParaTarget: gl.getAttribLocation(prog, "aParaTarget"),
-      aBgPhotoTarget: gl.getAttribLocation(prog, "aBgPhotoTarget"),
-      aBgPhotoCol: gl.getAttribLocation(prog, "aBgPhotoCol"),
-      aIsBgPhoto: gl.getAttribLocation(prog, "aIsBgPhoto"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
@@ -609,8 +481,6 @@
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
       uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
       uTextMorphTime: gl.getUniformLocation(prog, "uTextMorphTime"),
-      uHeartMorphTime: gl.getUniformLocation(prog, "uHeartMorphTime"),
-      uParaMorphTime: gl.getUniformLocation(prog, "uParaMorphTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
       uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
@@ -623,12 +493,6 @@
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
       textTarget: gl.createBuffer(),
-      heartTarget: gl.createBuffer(),
-      isHeart: gl.createBuffer(),
-      paraTarget: gl.createBuffer(),
-      bgPhotoTarget: gl.createBuffer(),
-      bgPhotoCol: gl.createBuffer(),
-      isBgPhoto: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
@@ -659,28 +523,20 @@
       return lines;
     }
 
-    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step, centerYRatio = 0.5, fontFamily = "'Caveat', cursive", jitter = 1.2, lineHeightMult = 1.28) {
+    function sampleWordsPoints(w, h, text) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
-      let fontSize = Math.min(maxPx, Math.max(minPx, Math.floor(w * sizeRatio)));
-      ctx.font = `700 ${fontSize}px ${fontFamily}`;
+      let fontSize = Math.min(48, Math.max(26, Math.floor(w * 0.07)));
+      ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      const maxWidth = w * 0.9;
-      let lines = wrapCanvasLines(ctx, text, maxWidth);
-      while (lines.length > maxLines && fontSize > 14) {
-        fontSize -= 1;
-        ctx.font = `700 ${fontSize}px ${fontFamily}`;
-        lines = wrapCanvasLines(ctx, text, maxWidth);
-      }
-
-      const lineGap = fontSize * lineHeightMult;
-      const totalHeight = (lines.length - 1) * lineGap;
-      const startY = h * centerYRatio - totalHeight * 0.5;
+      const lines = wrapCanvasLines(ctx, text, w * 0.88);
+      const lineGap = fontSize * 1.3;
+      const startY = h * 0.5 - ((lines.length - 1) * lineGap) * 0.5;
 
       ctx.fillStyle = "#ffffff";
       lines.forEach((line, idx) => {
@@ -689,207 +545,17 @@
 
       const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
       const coords = [];
-      for (let y = 0; y < tCanvas.height; y += step) {
-        for (let x = 0; x < tCanvas.width; x += step) {
-          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
-          if (alpha > 115) {
+      for (let y = 0; y < tCanvas.height; y += 2) {
+        for (let x = 0; x < tCanvas.width; x += 2) {
+          if (data[(y * tCanvas.width + x) * 4 + 3] > 110) {
             coords.push({
-              x: x + (Math.random() - 0.5) * jitter,
-              y: y + (Math.random() - 0.5) * jitter
+              x: x + (Math.random() - 0.5) * 1.3,
+              y: y + (Math.random() - 0.5) * 1.3
             });
           }
         }
       }
       return coords;
-    }
-
-    function samplePoemPoints(w, h) {
-      const tCanvas = document.createElement("canvas");
-      tCanvas.width = Math.max(320, Math.floor(w));
-      tCanvas.height = Math.max(240, Math.floor(h));
-      const ctx = tCanvas.getContext("2d");
-
-      let fontSize = Math.min(23, Math.max(15, Math.floor(w * 0.041)));
-      ctx.font = `600 ${fontSize}px 'Quicksand', sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      const maxWidth = w * 0.9;
-      const renderedRows = [];
-
-      for (const rawLine of POEM_LINES) {
-        if (rawLine === "") {
-          renderedRows.push({ type: "break" });
-          continue;
-        }
-        const wrapped = wrapCanvasLines(ctx, rawLine, maxWidth);
-        for (const sub of wrapped) {
-          renderedRows.push({ type: "line", text: sub });
-        }
-      }
-
-      const lineStep = fontSize * 1.42;
-      const stanzaBreakStep = fontSize * 0.72;
-      let totalHeight = 0;
-      renderedRows.forEach((row, idx) => {
-        if (idx > 0) {
-          totalHeight += row.type === "break" ? stanzaBreakStep : lineStep;
-        }
-      });
-
-      const centerYRatio = h < 620 ? 0.65 : 0.62;
-      let curY = h * centerYRatio - totalHeight * 0.5;
-
-      ctx.fillStyle = "#ffffff";
-      renderedRows.forEach((row, idx) => {
-        if (idx > 0) {
-          curY += row.type === "break" ? stanzaBreakStep : lineStep;
-        }
-        if (row.type === "line") {
-          ctx.fillText(row.text, w * 0.5, curY);
-        }
-      });
-
-      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
-      const coords = [];
-      for (let y = 0; y < tCanvas.height; y += 1) {
-        for (let x = 0; x < tCanvas.width; x += 1) {
-          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
-          if (alpha > 115) {
-            coords.push({
-              x: x + (Math.random() - 0.5) * 0.35,
-              y: y + (Math.random() - 0.5) * 0.35
-            });
-          }
-        }
-      }
-      return coords;
-    }
-
-    function sampleBigHeartPoints(w, h) {
-      const tCanvas = document.createElement("canvas");
-      tCanvas.width = Math.max(320, Math.floor(w));
-      tCanvas.height = Math.max(240, Math.floor(h));
-      const ctx = tCanvas.getContext("2d");
-
-      const cy = h * 0.21;
-      const cx = w * 0.5;
-      const letterSize = Math.min(108, Math.max(62, Math.floor(w * 0.17)));
-      const heartRadius = letterSize * 0.78;
-      const spacing = letterSize * 1.18;
-
-      ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "rgb(255, 0, 0)";
-      ctx.fillText("I", cx - spacing, cy);
-      ctx.fillText("U", cx + spacing, cy);
-
-      ctx.fillStyle = "rgb(0, 255, 0)";
-      ctx.beginPath();
-      const topCurveHeight = heartRadius * 0.36;
-      const hx = cx;
-      const hy = cy - heartRadius * 0.45;
-      ctx.moveTo(hx, hy + topCurveHeight);
-      ctx.bezierCurveTo(
-        hx, hy,
-        hx - heartRadius, hy,
-        hx - heartRadius, hy + topCurveHeight
-      );
-      ctx.bezierCurveTo(
-        hx - heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
-        hx, hy + (heartRadius + topCurveHeight) * 0.85,
-        hx, hy + heartRadius * 1.18
-      );
-      ctx.bezierCurveTo(
-        hx, hy + (heartRadius + topCurveHeight) * 0.85,
-        hx + heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
-        hx + heartRadius, hy + topCurveHeight
-      );
-      ctx.bezierCurveTo(
-        hx + heartRadius, hy,
-        hx, hy,
-        hx, hy + topCurveHeight
-      );
-      ctx.closePath();
-      ctx.fill();
-
-      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
-      const coords = [];
-      const step = 2;
-      for (let y = 0; y < tCanvas.height; y += step) {
-        for (let x = 0; x < tCanvas.width; x += step) {
-          const idx = (y * tCanvas.width + x) * 4;
-          const rVal = data[idx];
-          const gVal = data[idx + 1];
-          const aVal = data[idx + 3];
-          if (aVal > 110) {
-            coords.push({
-              x: x + (Math.random() - 0.5) * 0.9,
-              y: y + (Math.random() - 0.5) * 0.9,
-              isHeart: gVal > rVal ? 1.0 : 0.0
-            });
-          }
-        }
-      }
-      return coords;
-    }
-
-    function sampleBgPhotoPoints(bgImg, w, h) {
-      if (!bgImg || !bgImg.complete || !(bgImg.naturalWidth || bgImg.width)) return [];
-      const natW = bgImg.naturalWidth || bgImg.width;
-      const natH = bgImg.naturalHeight || bgImg.height;
-      const aspect = natW / natH;
-
-      let drawW = w * 0.84;
-      let drawH = drawW / aspect;
-      if (drawH > h * 0.78) {
-        drawH = h * 0.78;
-        drawW = drawH * aspect;
-      }
-      const startX = (w - drawW) / 2;
-      const startY = (h - drawH) / 2;
-
-      const sW = 140;
-      const sH = Math.max(80, Math.round(sW / aspect));
-      const stepX = drawW / sW;
-      const stepY = drawH / sH;
-
-      const tCan = document.createElement("canvas");
-      tCan.width = sW;
-      tCan.height = sH;
-      const tCtx = tCan.getContext("2d");
-      tCtx.drawImage(bgImg, 0, 0, natW, natH, 0, 0, sW, sH);
-      const px = tCtx.getImageData(0, 0, sW, sH).data;
-
-      const pts = [];
-      for (let y = 0; y < sH; y++) {
-        for (let x = 0; x < sW; x++) {
-          const idx = (y * sW + x) * 4;
-          const r = px[idx] / 255;
-          const g = px[idx + 1] / 255;
-          const b = px[idx + 2] / 255;
-          const a = px[idx + 3] / 255;
-          if (a < 0.12) continue;
-          pts.push({
-            x: startX + (x + 0.5) * stepX + (Math.random() - 0.5) * stepX * 0.85,
-            y: startY + (y + 0.5) * stepY + (Math.random() - 0.5) * stepY * 0.85,
-            r: Math.min(1, r * 1.25 + 0.06),
-            g: Math.min(1, g * 1.25 + 0.05),
-            b: Math.min(1, b * 1.25 + 0.04)
-          });
-        }
-      }
-
-      if (pts.length > BG_PHOTO_DOTS) {
-        const out = [];
-        const step = pts.length / BG_PHOTO_DOTS;
-        for (let i = 0; i < BG_PHOTO_DOTS; i++) {
-          out.push(pts[Math.floor(i * step)]);
-        }
-        return out;
-      }
-      return pts;
     }
 
     const img = new Image();
@@ -897,12 +563,6 @@
     img.onload = buildParticles;
     img.onerror = () => {
       continueArrowBtn.querySelector("span").textContent = "Image not found";
-    };
-
-    const bgImg = new Image();
-    bgImg.src = BG_IMAGE_SRC;
-    bgImg.onload = () => {
-      if (img.complete && img.naturalWidth) buildParticles();
     };
 
     function buildParticles() {
@@ -1009,121 +669,79 @@
         }
       }
 
-      const bgPhotoPts = sampleBgPhotoPoints(bgImg, w, h);
       let selected = points;
-      const maxMainDots = MAX_DOTS - bgPhotoPts.length;
-      if (points.length > maxMainDots) {
+      if (points.length > MAX_DOTS) {
         selected = [];
-        const step = points.length / maxMainDots;
-        for (let i = 0; i < maxMainDots; i++) {
+        const step = points.length / MAX_DOTS;
+        for (let i = 0; i < MAX_DOTS; i++) {
           selected.push(points[Math.floor(i * step)]);
         }
       }
 
-      const totalCount = selected.length + bgPhotoPts.length;
-      dotCount = totalCount;
+      const count = selected.length;
+      dotCount = count;
 
-      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5, "'Caveat', cursive", 1.2, 1.28);
+      const textCoords = sampleWordsPoints(w, h, FINAL_WORDS);
       const tLen = Math.max(1, textCoords.length);
 
-      const heartCoords = sampleBigHeartPoints(w, h);
-      const hLen = Math.max(1, heartCoords.length);
-
-      const paraCoords = samplePoemPoints(w, h);
-      const pLen = Math.max(1, paraCoords.length);
-
-      const startArr = new Float32Array(totalCount * 2);
-      const sphereArr = new Float32Array(totalCount * 3);
-      const targetArr = new Float32Array(totalCount * 2);
-      const textTargetArr = new Float32Array(totalCount * 2);
-      const heartTargetArr = new Float32Array(totalCount * 2);
-      const isHeartArr = new Float32Array(totalCount);
-      const paraTargetArr = new Float32Array(totalCount * 2);
-      const bgPhotoTargetArr = new Float32Array(totalCount * 2);
-      const bgPhotoColArr = new Float32Array(totalCount * 3);
-      const isBgPhotoArr = new Float32Array(totalCount);
-      const colorArr = new Float32Array(totalCount * 3);
-      const dustArr = new Float32Array(totalCount);
-      const seedArr = new Float32Array(totalCount);
-      const sizeArr = new Float32Array(totalCount);
+      const startArr = new Float32Array(count * 2);
+      const sphereArr = new Float32Array(count * 3);
+      const targetArr = new Float32Array(count * 2);
+      const textTargetArr = new Float32Array(count * 2);
+      const colorArr = new Float32Array(count * 3);
+      const dustArr = new Float32Array(count);
+      const seedArr = new Float32Array(count);
+      const sizeArr = new Float32Array(count);
 
       const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-      for (let i = 0; i < totalCount; i++) {
-        if (i < selected.length) {
-          const p = selected[i];
-          const tc = textCoords[i % tLen];
-          const hc = heartCoords[i % hLen];
-          const pc = paraCoords[i % pLen];
+      for (let i = 0; i < count; i++) {
+        const p = selected[i];
+        const tc = textCoords[i % tLen];
 
-          targetArr[i * 2] = p.x * dpr;
-          targetArr[i * 2 + 1] = p.y * dpr;
+        targetArr[i * 2] = p.x * dpr;
+        targetArr[i * 2 + 1] = p.y * dpr;
 
-          textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
-          textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
 
-          heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 0.9) * dpr;
-          heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 0.9) * dpr;
-          isHeartArr[i] = hc.isHeart;
-
-          paraTargetArr[i * 2] = pc.x * dpr;
-          paraTargetArr[i * 2 + 1] = pc.y * dpr;
-
-          const side = i % 4;
-          let sx, sy;
-          if (side === 0) {
-            sx = Math.random() * w;
-            sy = -20 - Math.random() * 140;
-          } else if (side === 1) {
-            sx = w + 20 + Math.random() * 140;
-            sy = Math.random() * h;
-          } else if (side === 2) {
-            sx = Math.random() * w;
-            sy = h + 20 + Math.random() * 140;
-          } else {
-            sx = -20 - Math.random() * 140;
-            sy = Math.random() * h;
-          }
-          startArr[i * 2] = sx * dpr;
-          startArr[i * 2 + 1] = sy * dpr;
-
-          const syUnit = 1 - (i / Math.max(1, selected.length - 1)) * 2;
-          const rAtY = Math.sqrt(Math.max(0, 1 - syUnit * syUnit));
-          const theta = goldenAngle * i;
-          sphereArr[i * 3] = Math.cos(theta) * rAtY;
-          sphereArr[i * 3 + 1] = syUnit;
-          sphereArr[i * 3 + 2] = Math.sin(theta) * rAtY;
-
-          colorArr[i * 3] = p.r;
-          colorArr[i * 3 + 1] = p.g;
-          colorArr[i * 3 + 2] = p.b;
-          dustArr[i] = p.isDust;
-          seedArr[i] = Math.random();
-          sizeArr[i] = p.size;
-          isBgPhotoArr[i] = 0.0;
+        const side = i % 4;
+        let sx, sy;
+        if (side === 0) {
+          sx = Math.random() * w;
+          sy = -20 - Math.random() * 140;
+        } else if (side === 1) {
+          sx = w + 20 + Math.random() * 140;
+          sy = Math.random() * h;
+        } else if (side === 2) {
+          sx = Math.random() * w;
+          sy = h + 20 + Math.random() * 140;
         } else {
-          const bp = bgPhotoPts[i - selected.length];
-          isBgPhotoArr[i] = 1.0;
-          bgPhotoTargetArr[i * 2] = bp.x * dpr;
-          bgPhotoTargetArr[i * 2 + 1] = bp.y * dpr;
-          bgPhotoColArr[i * 3] = bp.r;
-          bgPhotoColArr[i * 3 + 1] = bp.g;
-          bgPhotoColArr[i * 3 + 2] = bp.b;
-          seedArr[i] = Math.random();
-          sizeArr[i] = 2.05 * dpr;
+          sx = -20 - Math.random() * 140;
+          sy = Math.random() * h;
         }
+        startArr[i * 2] = sx * dpr;
+        startArr[i * 2 + 1] = sy * dpr;
+
+        const syUnit = 1 - (i / Math.max(1, count - 1)) * 2;
+        const rAtY = Math.sqrt(Math.max(0, 1 - syUnit * syUnit));
+        const theta = goldenAngle * i;
+        sphereArr[i * 3] = Math.cos(theta) * rAtY;
+        sphereArr[i * 3 + 1] = syUnit;
+        sphereArr[i * 3 + 2] = Math.sin(theta) * rAtY;
+
+        colorArr[i * 3] = p.r;
+        colorArr[i * 3 + 1] = p.g;
+        colorArr[i * 3 + 2] = p.b;
+        dustArr[i] = p.isDust;
+        seedArr[i] = Math.random();
+        sizeArr[i] = p.size;
       }
 
       uploadAttr(bufs.start, locs.aStart, 2, startArr);
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
       uploadAttr(bufs.textTarget, locs.aTextTarget, 2, textTargetArr);
-      uploadAttr(bufs.heartTarget, locs.aHeartTarget, 2, heartTargetArr);
-      uploadAttr(bufs.isHeart, locs.aIsHeart, 1, isHeartArr);
-      uploadAttr(bufs.paraTarget, locs.aParaTarget, 2, paraTargetArr);
-      uploadAttr(bufs.bgPhotoTarget, locs.aBgPhotoTarget, 2, bgPhotoTargetArr);
-      uploadAttr(bufs.bgPhotoCol, locs.aBgPhotoCol, 3, bgPhotoColArr);
-      uploadAttr(bufs.isBgPhoto, locs.aIsBgPhoto, 1, isBgPhotoArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
@@ -1150,12 +768,6 @@
       } else if (blasted && !textMorphed && currentHintStage < 2 && elapsedSec - blastTimeSec > 2.6) {
         currentHintStage = 2;
         showHint();
-      } else if (textMorphed && !heartMorphed && currentHintStage < 3 && elapsedSec - textMorphTimeSec > 1.8) {
-        currentHintStage = 3;
-        showHint();
-      } else if (heartMorphed && !paraMorphed && currentHintStage < 4 && elapsedSec - heartMorphTimeSec > 1.7) {
-        currentHintStage = 4;
-        showHint();
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -1168,8 +780,6 @@
       gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
       gl.uniform1f(locs.uBlastTime, blastTimeSec);
       gl.uniform1f(locs.uTextMorphTime, textMorphTimeSec);
-      gl.uniform1f(locs.uHeartMorphTime, heartMorphTimeSec);
-      gl.uniform1f(locs.uParaMorphTime, paraMorphTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
@@ -1200,24 +810,6 @@
         textMorphed = true;
         textMorphTimeSec = elapsedSec;
         hideHint();
-        return;
-      }
-
-      if (textMorphed && !heartMorphed && elapsedSec - textMorphTimeSec > 1.3) {
-        heartMorphed = true;
-        heartMorphTimeSec = elapsedSec;
-        hideHint();
-        return;
-      }
-
-      if (heartMorphed && !paraMorphed && elapsedSec - heartMorphTimeSec > 1.2) {
-        const heartY = window.innerHeight * 0.21;
-        const heartHitR = Math.min(window.innerWidth * 0.48, 250);
-        if (Math.hypot(e.clientX - cx, e.clientY - heartY) <= heartHitR) {
-          paraMorphed = true;
-          paraMorphTimeSec = elapsedSec;
-          hideHint();
-        }
       }
     }
 
