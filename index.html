@@ -245,7 +245,7 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    // Your uploaded photo filename in the same folder as index.html
+    // Your uploaded second photo filename in the same folder as index.html
     const BG_IMAGE_SRC = "memory.jpg";
 
     const FIRST_WORDS = "I will love you until these flowers destroy";
@@ -258,8 +258,8 @@
       "",
       "— Miss Archanamadhuu"
     ];
-    const MAX_DOTS = 62000;
-    const BG_PHOTO_DOTS = 14000;
+    const MAX_DOTS = 65000;
+    const BG_PHOTO_DOTS = 18000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
@@ -340,11 +340,11 @@
       vec3 boostColor(vec3 c, float satBoost, float brightBoost) {
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
         vec3 sat = mix(vec3(lum), c, satBoost);
-        return clamp(sat * brightBoost, 0.0, 1.35);
+        return clamp(sat * brightBoost, 0.0, 1.45);
       }
 
       void main() {
-        // Dedicated background-photo particle pool: forms in the background when "I 🩶 U" is touched
+        // Second image blooms outward brightly in the background when "I 🩶 U" is touched
         if (aIsBgPhoto > 0.5) {
           if (uParaMorphTime < 0.0) {
             gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
@@ -355,24 +355,34 @@
           }
 
           float sinceBg = max(0.0, uTime - uParaMorphTime);
-          float bgDelay = aSeed * 0.45;
-          float bgProg = clamp((sinceBg - bgDelay) / 2.2, 0.0, 1.0);
-          float smoothBg = bgProg * bgProg * (3.0 - 2.0 * bgProg);
+          float bgDelay = aSeed * 0.35;
+          float bgProg = clamp((sinceBg - bgDelay) / 2.1, 0.0, 1.0);
+          float bloomEase = bgProg * bgProg * (3.0 - 2.0 * bgProg);
 
-          vec2 origin = vec2(uRes.x * 0.5, uRes.y * 0.21);
-          float ang = aSeed * 62.8318;
-          vec2 scatterFromHeart = origin + vec2(cos(ang), sin(ang)) * (max(uRes.x, uRes.y) * 0.28 * (1.0 - smoothBg));
-          vec2 bgPos = mix(scatterFromHeart, aBgPhotoTarget, smoothBg);
+          vec2 photoCenter = uRes * 0.5;
+          vec2 relFromCenter = aBgPhotoTarget - photoCenter;
+          float distNorm = clamp(length(relFromCenter) / max(1.0, min(uRes.x, uRes.y) * 0.45), 0.0, 1.5);
+
+          // Blooming expansion from center outward with a gentle petal/budding wave
+          float budWave = sin(bloomEase * 3.14159 - distNorm * 1.4) * 0.06 * (1.0 - bloomEase * 0.6);
+          float bloomScale = mix(0.45, 1.04, bloomEase) + budWave;
+          vec2 bloomPos = photoCenter + relFromCenter * bloomScale;
+
+          // Subtle ongoing bloom breathing once opened
+          float afterBloom = max(0.0, sinceBg - 2.1);
+          float gentleBreath = 1.0 + sin(afterBloom * 1.4 + distNorm * 1.2) * 0.022 * smoothstep(0.0, 1.0, afterBloom);
+          bloomPos = photoCenter + (bloomPos - photoCenter) * gentleBreath;
 
           vec2 bgClip = vec2(
-            (bgPos.x / uRes.x) * 2.0 - 1.0,
-            1.0 - (bgPos.y / uRes.y) * 2.0
+            (bloomPos.x / uRes.x) * 2.0 - 1.0,
+            1.0 - (bloomPos.y / uRes.y) * 2.0
           );
 
           gl_Position = vec4(bgClip, 0.0, 1.0);
-          gl_PointSize = clamp(aSize, 1.4, 4.4);
-          vColor = boostColor(aBgPhotoCol, 1.25, 0.92);
-          vAlpha = smoothBg * 0.42;
+          gl_PointSize = clamp(aSize * (0.75 + 0.45 * bloomEase), 1.6, 5.2);
+          float bloomGlow = 1.28 + 0.25 * sin(uTime * 2.6 - distNorm * 2.0 + aSeed * 6.28);
+          vColor = boostColor(aBgPhotoCol, 1.35, bloomGlow);
+          vAlpha = smoothstep(0.0, 0.35, bgProg) * 0.78;
           return;
         }
 
@@ -825,24 +835,23 @@
       return coords;
     }
 
-    // Sample uploaded background photo into particle coordinates centered on screen
     function sampleBgPhotoPoints(bgImg, w, h) {
       if (!bgImg || !bgImg.complete || !(bgImg.naturalWidth || bgImg.width)) return [];
       const natW = bgImg.naturalWidth || bgImg.width;
       const natH = bgImg.naturalHeight || bgImg.height;
       const aspect = natW / natH;
 
-      let drawW = w * 0.78;
+      let drawW = w * 0.84;
       let drawH = drawW / aspect;
-      if (drawH > h * 0.72) {
-        drawH = h * 0.72;
+      if (drawH > h * 0.78) {
+        drawH = h * 0.78;
         drawW = drawH * aspect;
       }
       const startX = (w - drawW) / 2;
       const startY = (h - drawH) / 2;
 
-      const sW = 120;
-      const sH = Math.max(70, Math.round(sW / aspect));
+      const sW = 140;
+      const sH = Math.max(80, Math.round(sW / aspect));
       const stepX = drawW / sW;
       const stepY = drawH / sH;
 
@@ -861,13 +870,13 @@
           const g = px[idx + 1] / 255;
           const b = px[idx + 2] / 255;
           const a = px[idx + 3] / 255;
-          if (a < 0.15) continue;
+          if (a < 0.12) continue;
           pts.push({
-            x: startX + (x + 0.5) * stepX + (Math.random() - 0.5) * stepX * 0.9,
-            y: startY + (y + 0.5) * stepY + (Math.random() - 0.5) * stepY * 0.9,
-            r,
-            g,
-            b
+            x: startX + (x + 0.5) * stepX + (Math.random() - 0.5) * stepX * 0.85,
+            y: startY + (y + 0.5) * stepY + (Math.random() - 0.5) * stepY * 0.85,
+            r: Math.min(1, r * 1.25 + 0.06),
+            g: Math.min(1, g * 1.25 + 0.05),
+            b: Math.min(1, b * 1.25 + 0.04)
           });
         }
       }
@@ -1101,7 +1110,7 @@
           bgPhotoColArr[i * 3 + 1] = bp.g;
           bgPhotoColArr[i * 3 + 2] = bp.b;
           seedArr[i] = Math.random();
-          sizeArr[i] = 1.65 * dpr;
+          sizeArr[i] = 2.05 * dpr;
         }
       }
 
