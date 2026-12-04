@@ -536,7 +536,7 @@
       return lines;
     }
 
-    // Sample "I 🩶 U", "Archanamadhu", and "I will love you until these flowers destroy" together
+    // "Archanamadhu" placed close under "I 🩶 U", with extra spacing before the wordings below
     function sampleFullArrangementPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -544,7 +544,7 @@
       const ctx = tCanvas.getContext("2d");
 
       const cx = w * 0.5;
-      const heartY = h * 0.34;
+      const heartY = h * 0.31;
       const letterSize = Math.min(104, Math.max(60, Math.floor(w * 0.165)));
       const heartRadius = letterSize * 0.72;
       const spacing = letterSize * 1.12;
@@ -585,17 +585,19 @@
       ctx.closePath();
       ctx.fill();
 
+      // Close right under "I 🩶 U"
       const nameFontSize = Math.min(50, Math.max(30, Math.floor(w * 0.078)));
       ctx.font = `700 ${nameFontSize}px 'Caveat', cursive`;
-      const nameY = heartY + heartRadius * 1.25 + nameFontSize * 0.85;
+      const nameY = heartY + heartRadius * 1.12 + nameFontSize * 0.42;
       ctx.fillStyle = "rgb(255, 0, 0)";
       ctx.fillText(NAME_LINE, cx, nameY);
 
+      // Extra space below "Archanamadhu" before the wordings
       const vowFontSize = Math.min(38, Math.max(23, Math.floor(w * 0.058)));
       ctx.font = `700 ${vowFontSize}px 'Caveat', cursive`;
       const vowLines = wrapCanvasLines(ctx, VOW_LINE, w * 0.88);
-      const vowGap = vowFontSize * 1.25;
-      const vowStartY = nameY + nameFontSize * 0.95;
+      const vowGap = vowFontSize * 1.38;
+      const vowStartY = nameY + nameFontSize * 1.85;
 
       ctx.fillStyle = "rgb(255, 0, 0)";
       vowLines.forEach((line, idx) => {
