@@ -21,44 +21,7 @@
       touch-action: none;
       user-select: none;
     }
-
-    #growing-photo-wrap {
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-      overflow: hidden;
-    }
-    #growing-photo {
-      max-width: 82vw;
-      max-height: 78vh;
-      width: auto;
-      height: auto;
-      border-radius: 22px;
-      object-fit: contain;
-      opacity: 0;
-      transform: scale(0.35);
-      filter: brightness(0.75) saturate(1.2) drop-shadow(0 0 28px rgba(246, 220, 168, 0.28));
-      transition: opacity 0.9s ease;
-      will-change: transform, opacity;
-    }
-    #growing-photo.active {
-      opacity: 0.42;
-    }
-    #growing-photo.hidden {
-      display: none;
-    }
-
-    canvas {
-      position: relative;
-      z-index: 2;
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
+    canvas { display: block; width: 100%; height: 100%; }
 
     .screen {
       position: fixed;
@@ -245,11 +208,6 @@
   </style>
 </head>
 <body>
-  <!-- Growing Uploaded Photo Background (memory.jpg) -->
-  <div id="growing-photo-wrap">
-    <img id="growing-photo" class="hidden" alt="Memory" />
-  </div>
-
   <!-- Opening Page -->
   <div id="open-page" class="screen">
     <div class="greet-main">Heyy Archanamadhuu</div>
@@ -287,7 +245,8 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    const GROW_IMAGE_SRC = "memory.jpg";
+    // Your uploaded photo filename in the same folder as index.html
+    const BG_IMAGE_SRC = "memory.jpg";
 
     const FIRST_WORDS = "I will love you until these flowers destroy";
     const POEM_LINES = [
@@ -300,12 +259,10 @@
       "— Miss Archanamadhuu"
     ];
     const MAX_DOTS = 62000;
-    const BG_FLOWER_DOTS = 4200;
+    const BG_PHOTO_DOTS = 14000;
 
     const canvas = document.getElementById("c");
-    // Transparent canvas so #growing-photo sits cleanly behind the particles
-    const gl = canvas.getContext("webgl", { alpha: true, antialias: false });
-    const growingPhoto = document.getElementById("growing-photo");
+    const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
     const openPage = document.getElementById("open-page");
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
@@ -329,31 +286,6 @@
     let currentHintStage = 0;
     let startTimeMs = 0;
     let elapsedSec = 0;
-    let growPhotoStartSec = -1;
-    let growPhotoLoaded = false;
-
-    growingPhoto.src = GROW_IMAGE_SRC;
-    growingPhoto.onload = () => {
-      growPhotoLoaded = true;
-    };
-    growingPhoto.onerror = () => {
-      growingPhoto.classList.add("hidden");
-    };
-
-    function updateGrowingPhoto(sec) {
-      if (!growPhotoLoaded || !started) return;
-      if (growPhotoStartSec < 0) {
-        growPhotoStartSec = sec;
-        growingPhoto.classList.remove("hidden");
-        requestAnimationFrame(() => growingPhoto.classList.add("active"));
-      }
-      const tGrow = Math.max(0, sec - growPhotoStartSec);
-      const growProg = Math.min(1, tGrow / 4.2);
-      const eased = growProg * growProg * (3 - 2 * growProg);
-      const breathe = growProg >= 1 ? Math.sin((tGrow - 4.2) * 1.1) * 0.025 : 0;
-      const scale = 0.38 + eased * 0.68 + breathe;
-      growingPhoto.style.transform = `scale(${scale.toFixed(4)})`;
-    }
 
     function showHint() {
       stageHint.classList.remove("hidden");
@@ -381,13 +313,13 @@
       attribute vec2 aHeartTarget;
       attribute float aIsHeart;
       attribute vec2 aParaTarget;
+      attribute vec2 aBgPhotoTarget;
+      attribute vec3 aBgPhotoCol;
+      attribute float aIsBgPhoto;
       attribute vec3 aColor;
       attribute float aDust;
       attribute float aSeed;
       attribute float aSize;
-      attribute float aIsBgFlower;
-      attribute vec2 aBgAnchor;
-      attribute vec3 aBgCol;
 
       uniform vec2 uRes;
       uniform float uTime;
@@ -412,16 +344,25 @@
       }
 
       void main() {
-        // Growing flower clusters rising upward in the background
-        if (aIsBgFlower > 0.5) {
-          float cycleDur = 6.2 + fract(aSeed * 11.3) * 4.0;
-          float prog = fract(uTime / cycleDur + aSeed);
-          float growScale = smoothstep(0.0, 0.35, prog) * (0.6 + 0.75 * prog);
-          float riseY = mix(uRes.y * 1.05, -uRes.y * 0.06, prog);
-          float swayX = sin(uTime * 1.35 + aSeed * 62.83 + prog * 4.0) * (20.0 + 16.0 * prog);
+        // Dedicated background-photo particle pool: forms in the background when "I 🩶 U" is touched
+        if (aIsBgPhoto > 0.5) {
+          if (uParaMorphTime < 0.0) {
+            gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+            gl_PointSize = 0.0;
+            vColor = vec3(0.0);
+            vAlpha = 0.0;
+            return;
+          }
 
-          vec2 bgPos = vec2(aBgAnchor.x + swayX, riseY + aBgAnchor.y * growScale);
-          float fadeEdge = smoothstep(0.0, 0.12, prog) * (1.0 - smoothstep(0.8, 1.0, prog));
+          float sinceBg = max(0.0, uTime - uParaMorphTime);
+          float bgDelay = aSeed * 0.45;
+          float bgProg = clamp((sinceBg - bgDelay) / 2.2, 0.0, 1.0);
+          float smoothBg = bgProg * bgProg * (3.0 - 2.0 * bgProg);
+
+          vec2 origin = vec2(uRes.x * 0.5, uRes.y * 0.21);
+          float ang = aSeed * 62.8318;
+          vec2 scatterFromHeart = origin + vec2(cos(ang), sin(ang)) * (max(uRes.x, uRes.y) * 0.28 * (1.0 - smoothBg));
+          vec2 bgPos = mix(scatterFromHeart, aBgPhotoTarget, smoothBg);
 
           vec2 bgClip = vec2(
             (bgPos.x / uRes.x) * 2.0 - 1.0,
@@ -429,9 +370,9 @@
           );
 
           gl_Position = vec4(bgClip, 0.0, 1.0);
-          gl_PointSize = clamp(aSize * (0.8 + 0.65 * growScale), 1.4, 5.2);
-          vColor = aBgCol * (0.95 + 0.35 * sin(uTime * 2.5 + aSeed * 31.4));
-          vAlpha = fadeEdge * 0.68;
+          gl_PointSize = clamp(aSize, 1.4, 4.4);
+          vColor = boostColor(aBgPhotoCol, 1.25, 0.92);
+          vAlpha = smoothBg * 0.42;
           return;
         }
 
@@ -646,13 +587,13 @@
       aHeartTarget: gl.getAttribLocation(prog, "aHeartTarget"),
       aIsHeart: gl.getAttribLocation(prog, "aIsHeart"),
       aParaTarget: gl.getAttribLocation(prog, "aParaTarget"),
+      aBgPhotoTarget: gl.getAttribLocation(prog, "aBgPhotoTarget"),
+      aBgPhotoCol: gl.getAttribLocation(prog, "aBgPhotoCol"),
+      aIsBgPhoto: gl.getAttribLocation(prog, "aIsBgPhoto"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
       aSize: gl.getAttribLocation(prog, "aSize"),
-      aIsBgFlower: gl.getAttribLocation(prog, "aIsBgFlower"),
-      aBgAnchor: gl.getAttribLocation(prog, "aBgAnchor"),
-      aBgCol: gl.getAttribLocation(prog, "aBgCol"),
       uRes: gl.getUniformLocation(prog, "uRes"),
       uTime: gl.getUniformLocation(prog, "uTime"),
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
@@ -675,13 +616,13 @@
       heartTarget: gl.createBuffer(),
       isHeart: gl.createBuffer(),
       paraTarget: gl.createBuffer(),
+      bgPhotoTarget: gl.createBuffer(),
+      bgPhotoCol: gl.createBuffer(),
+      isBgPhoto: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
-      size: gl.createBuffer(),
-      isBgFlower: gl.createBuffer(),
-      bgAnchor: gl.createBuffer(),
-      bgCol: gl.createBuffer()
+      size: gl.createBuffer()
     };
 
     function uploadAttr(buf, loc, size, arr) {
@@ -689,46 +630,6 @@
       gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-    }
-
-    function buildBackgroundFlowerOffsets(totalBgDots, w) {
-      const offsets = [];
-      const flowerCount = 16;
-      const petalsPerFlower = 6;
-      const dotsPerPetal = Math.max(8, Math.floor(totalBgDots / (flowerCount * petalsPerFlower)));
-
-      const palette = [
-        [1.0, 0.58, 0.72],
-        [1.0, 0.78, 0.48],
-        [0.92, 0.66, 0.95],
-        [1.0, 0.48, 0.58]
-      ];
-
-      for (let f = 0; f < flowerCount; f++) {
-        const xSpread = w * (0.07 + 0.86 * ((f + 0.5) / flowerCount)) + (Math.random() - 0.5) * 36;
-        const radius = 16 + (f % 4) * 6;
-        const col = palette[f % palette.length];
-
-        for (let p = 0; p < petalsPerFlower; p++) {
-          const baseAng = (p / petalsPerFlower) * Math.PI * 2 + f * 0.5;
-          for (let d = 0; d < dotsPerPetal; d++) {
-            const t = d / Math.max(1, dotsPerPetal - 1);
-            const petalLen = radius * (0.35 + 0.75 * Math.sin(t * Math.PI));
-            const widthSpread = (Math.random() - 0.5) * radius * 0.36 * Math.sin(t * Math.PI);
-            const px = Math.cos(baseAng) * petalLen - Math.sin(baseAng) * widthSpread;
-            const py = Math.sin(baseAng) * petalLen + Math.cos(baseAng) * widthSpread;
-            offsets.push({
-              anchorX: xSpread,
-              offsetX: px,
-              offsetY: py,
-              r: col[0],
-              g: col[1],
-              b: col[2]
-            });
-          }
-        }
-      }
-      return offsets;
     }
 
     function wrapCanvasLines(ctx, text, maxWidth) {
@@ -924,11 +825,75 @@
       return coords;
     }
 
+    // Sample uploaded background photo into particle coordinates centered on screen
+    function sampleBgPhotoPoints(bgImg, w, h) {
+      if (!bgImg || !bgImg.complete || !(bgImg.naturalWidth || bgImg.width)) return [];
+      const natW = bgImg.naturalWidth || bgImg.width;
+      const natH = bgImg.naturalHeight || bgImg.height;
+      const aspect = natW / natH;
+
+      let drawW = w * 0.78;
+      let drawH = drawW / aspect;
+      if (drawH > h * 0.72) {
+        drawH = h * 0.72;
+        drawW = drawH * aspect;
+      }
+      const startX = (w - drawW) / 2;
+      const startY = (h - drawH) / 2;
+
+      const sW = 120;
+      const sH = Math.max(70, Math.round(sW / aspect));
+      const stepX = drawW / sW;
+      const stepY = drawH / sH;
+
+      const tCan = document.createElement("canvas");
+      tCan.width = sW;
+      tCan.height = sH;
+      const tCtx = tCan.getContext("2d");
+      tCtx.drawImage(bgImg, 0, 0, natW, natH, 0, 0, sW, sH);
+      const px = tCtx.getImageData(0, 0, sW, sH).data;
+
+      const pts = [];
+      for (let y = 0; y < sH; y++) {
+        for (let x = 0; x < sW; x++) {
+          const idx = (y * sW + x) * 4;
+          const r = px[idx] / 255;
+          const g = px[idx + 1] / 255;
+          const b = px[idx + 2] / 255;
+          const a = px[idx + 3] / 255;
+          if (a < 0.15) continue;
+          pts.push({
+            x: startX + (x + 0.5) * stepX + (Math.random() - 0.5) * stepX * 0.9,
+            y: startY + (y + 0.5) * stepY + (Math.random() - 0.5) * stepY * 0.9,
+            r,
+            g,
+            b
+          });
+        }
+      }
+
+      if (pts.length > BG_PHOTO_DOTS) {
+        const out = [];
+        const step = pts.length / BG_PHOTO_DOTS;
+        for (let i = 0; i < BG_PHOTO_DOTS; i++) {
+          out.push(pts[Math.floor(i * step)]);
+        }
+        return out;
+      }
+      return pts;
+    }
+
     const img = new Image();
     img.src = IMAGE_SRC;
     img.onload = buildParticles;
     img.onerror = () => {
       continueArrowBtn.querySelector("span").textContent = "Image not found";
+    };
+
+    const bgImg = new Image();
+    bgImg.src = BG_IMAGE_SRC;
+    bgImg.onload = () => {
+      if (img.complete && img.naturalWidth) buildParticles();
     };
 
     function buildParticles() {
@@ -1035,8 +1000,9 @@
         }
       }
 
+      const bgPhotoPts = sampleBgPhotoPoints(bgImg, w, h);
       let selected = points;
-      const maxMainDots = MAX_DOTS - BG_FLOWER_DOTS;
+      const maxMainDots = MAX_DOTS - bgPhotoPts.length;
       if (points.length > maxMainDots) {
         selected = [];
         const step = points.length / maxMainDots;
@@ -1045,8 +1011,7 @@
         }
       }
 
-      const bgOffsets = buildBackgroundFlowerOffsets(BG_FLOWER_DOTS, w);
-      const totalCount = selected.length + bgOffsets.length;
+      const totalCount = selected.length + bgPhotoPts.length;
       dotCount = totalCount;
 
       const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5, "'Caveat', cursive", 1.2, 1.28);
@@ -1065,13 +1030,13 @@
       const heartTargetArr = new Float32Array(totalCount * 2);
       const isHeartArr = new Float32Array(totalCount);
       const paraTargetArr = new Float32Array(totalCount * 2);
+      const bgPhotoTargetArr = new Float32Array(totalCount * 2);
+      const bgPhotoColArr = new Float32Array(totalCount * 3);
+      const isBgPhotoArr = new Float32Array(totalCount);
       const colorArr = new Float32Array(totalCount * 3);
       const dustArr = new Float32Array(totalCount);
       const seedArr = new Float32Array(totalCount);
       const sizeArr = new Float32Array(totalCount);
-      const isBgFlowerArr = new Float32Array(totalCount);
-      const bgAnchorArr = new Float32Array(totalCount * 2);
-      const bgColArr = new Float32Array(totalCount * 3);
 
       const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
@@ -1126,24 +1091,17 @@
           dustArr[i] = p.isDust;
           seedArr[i] = Math.random();
           sizeArr[i] = p.size;
-          isBgFlowerArr[i] = 0.0;
-          bgAnchorArr[i * 2] = 0.0;
-          bgAnchorArr[i * 2 + 1] = 0.0;
-          bgColArr[i * 3] = 0.0;
-          bgColArr[i * 3 + 1] = 0.0;
-          bgColArr[i * 3 + 2] = 0.0;
+          isBgPhotoArr[i] = 0.0;
         } else {
-          const bg = bgOffsets[i - selected.length];
-          isBgFlowerArr[i] = 1.0;
-          bgAnchorArr[i * 2] = bg.anchorX * dpr;
-          bgAnchorArr[i * 2 + 1] = bg.offsetY * dpr;
-          startArr[i * 2] = bg.offsetX * dpr;
-          startArr[i * 2 + 1] = 0.0;
-          bgColArr[i * 3] = bg.r;
-          bgColArr[i * 3 + 1] = bg.g;
-          bgColArr[i * 3 + 2] = bg.b;
+          const bp = bgPhotoPts[i - selected.length];
+          isBgPhotoArr[i] = 1.0;
+          bgPhotoTargetArr[i * 2] = bp.x * dpr;
+          bgPhotoTargetArr[i * 2 + 1] = bp.y * dpr;
+          bgPhotoColArr[i * 3] = bp.r;
+          bgPhotoColArr[i * 3 + 1] = bp.g;
+          bgPhotoColArr[i * 3 + 2] = bp.b;
           seedArr[i] = Math.random();
-          sizeArr[i] = 1.75 * dpr;
+          sizeArr[i] = 1.65 * dpr;
         }
       }
 
@@ -1154,13 +1112,13 @@
       uploadAttr(bufs.heartTarget, locs.aHeartTarget, 2, heartTargetArr);
       uploadAttr(bufs.isHeart, locs.aIsHeart, 1, isHeartArr);
       uploadAttr(bufs.paraTarget, locs.aParaTarget, 2, paraTargetArr);
+      uploadAttr(bufs.bgPhotoTarget, locs.aBgPhotoTarget, 2, bgPhotoTargetArr);
+      uploadAttr(bufs.bgPhotoCol, locs.aBgPhotoCol, 3, bgPhotoColArr);
+      uploadAttr(bufs.isBgPhoto, locs.aIsBgPhoto, 1, isBgPhotoArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
       uploadAttr(bufs.size, locs.aSize, 1, sizeArr);
-      uploadAttr(bufs.isBgFlower, locs.aIsBgFlower, 1, isBgFlowerArr);
-      uploadAttr(bufs.bgAnchor, locs.aBgAnchor, 2, bgAnchorArr);
-      uploadAttr(bufs.bgCol, locs.aBgCol, 3, bgColArr);
 
       ready = true;
     }
@@ -1174,9 +1132,7 @@
       if (!startTimeMs) startTimeMs = now;
       elapsedSec = (now - startTimeMs) * 0.001;
 
-      updateGrowingPhoto(elapsedSec);
-
-      gl.clearColor(0.0, 0.0, 0.0, 0.0);
+      gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
       if (!blasted && currentHintStage < 1 && elapsedSec > GATHER_END_SEC * 0.7) {
