@@ -6,7 +6,7 @@
   <title>For You</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -247,7 +247,7 @@
     const IMAGE_SRC = "black.png";
     const FIRST_WORDS = "I will love you until these flowers destroy";
     const SECOND_PARAGRAPH = "Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu — Miss Archanamadhuu";
-    const MAX_DOTS = 55000;
+    const MAX_DOTS = 60000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
@@ -434,39 +434,39 @@
               vec2 hPerp = vec2(-hDir.y, hDir.x);
               vec2 heartPos = mix(wordsPos, aHeartTarget, smoothH) + hPerp * heartArc * 0.25;
 
-              float heartBeat = 0.9 + 0.28 * sin(uTime * 3.6 + aSeed * 6.28);
-              vec3 silverGreyHeart = vec3(0.82, 0.86, 0.92) * (1.42 * heartBeat);
+              float heartBeat = 0.92 + 0.24 * sin(uTime * 3.4 + aSeed * 6.28);
+              vec3 silverGreyHeart = vec3(0.84, 0.88, 0.94) * (1.42 * heartBeat);
               vec3 letterGold = vec3(1.0, 0.88, 0.62) * (1.38 * heartBeat);
               vec3 targetHeartCol = aIsHeart > 0.5 ? silverGreyHeart : letterGold;
 
               curCol = mix(curCol, targetHeartCol, smoothH);
-              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.52 : 1.38) * heartBeat, smoothH);
+              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.56 : 1.42) * heartBeat, smoothH);
               curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              // Only some particles (aSeed > 0.32) fall down from "I 🩶 U" to form the paragraph below,
-              // while the remaining particles stay forming "I 🩶 U" at 1/4 from top on the same page
-              if (uParaMorphTime >= 0.0 && aSeed > 0.32) {
+              // 82% of particles (aSeed > 0.18) fall down from "I 🩶 U" and form a crisp, readable paragraph below,
+              // while 18% remain up top keeping "I 🩶 U" clearly visible on the same screen
+              if (uParaMorphTime >= 0.0 && aSeed > 0.18) {
                 float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = fract(aSeed * 9.17) * 0.35;
+                float pDelay = fract(aSeed * 9.17) * 0.32;
                 float localT = max(0.0, sincePara - pDelay);
 
-                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
+                float fallPhase = clamp(localT / 1.2, 0.0, 1.0);
                 float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
-                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 75.0 * sin(fallPhase * 2.5);
-                float slowDropY = slowFallCurve * (uRes.y * 0.26 + fract(aSeed * 7.7) * uRes.y * 0.1);
+                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 65.0 * sin(fallPhase * 2.5);
+                float slowDropY = slowFallCurve * (uRes.y * 0.24 + fract(aSeed * 7.7) * uRes.y * 0.09);
                 vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
 
-                float formProg = clamp((localT - 0.85) / 2.25, 0.0, 1.0);
+                float formProg = clamp((localT - 0.8) / 2.1, 0.0, 1.0);
                 float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
 
                 pos = mix(fallenPos, aParaTarget, smoothP);
 
-                float paraPulse = 0.88 + 0.24 * sin(uTime * 2.4 - aParaTarget.y * 0.006 + aSeed * 6.28);
-                vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
+                // Crisp, steady warm-ivory/gold tone and smaller dot size so every letter of the paragraph reads cleanly
+                vec3 crispParaCol = vec3(1.0, 0.93, 0.76) * 1.32;
 
-                vColor = mix(curCol, paraGold, smoothP);
-                sizeMult = mix(curSize, 1.14 * paraPulse, smoothP);
-                vAlpha = mix(curAlpha, 0.98, smoothP);
+                vColor = mix(curCol, crispParaCol, smoothP);
+                sizeMult = mix(curSize, 0.86, smoothP);
+                vAlpha = mix(curAlpha, 1.0, smoothP);
               } else {
                 pos = heartPos;
                 vColor = curCol;
@@ -502,7 +502,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.5, 6.4);
+        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.6);
       }
     `;
 
@@ -515,9 +515,9 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        float core = smoothstep(1.0, 0.12, d);
-        float halo = pow(max(0.0, 1.0 - d), 1.6) * 0.45;
-        gl_FragColor = vec4(vColor * (0.95 + 0.35 * core + halo), clamp(vAlpha * (core + halo * 0.5), 0.0, 1.0));
+        float core = smoothstep(1.0, 0.15, d);
+        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.38;
+        gl_FragColor = vec4(vColor * (0.96 + 0.32 * core + halo), clamp(vAlpha * (core + halo * 0.45), 0.0, 1.0));
       }
     `;
 
@@ -598,26 +598,26 @@
       return lines;
     }
 
-    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step, centerYRatio = 0.5) {
+    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step, centerYRatio = 0.5, fontFamily = "'Caveat', cursive", jitter = 1.2, lineHeightMult = 1.28) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
       let fontSize = Math.min(maxPx, Math.max(minPx, Math.floor(w * sizeRatio)));
-      ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
+      ctx.font = `700 ${fontSize}px ${fontFamily}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      const maxWidth = w * 0.88;
+      const maxWidth = w * 0.9;
       let lines = wrapCanvasLines(ctx, text, maxWidth);
-      while (lines.length > maxLines && fontSize > 16) {
-        fontSize -= 2;
-        ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
+      while (lines.length > maxLines && fontSize > 14) {
+        fontSize -= 1;
+        ctx.font = `700 ${fontSize}px ${fontFamily}`;
         lines = wrapCanvasLines(ctx, text, maxWidth);
       }
 
-      const lineGap = fontSize * 1.28;
+      const lineGap = fontSize * lineHeightMult;
       const totalHeight = (lines.length - 1) * lineGap;
       const startY = h * centerYRatio - totalHeight * 0.5;
 
@@ -631,10 +631,10 @@
       for (let y = 0; y < tCanvas.height; y += step) {
         for (let x = 0; x < tCanvas.width; x += step) {
           const alpha = data[(y * tCanvas.width + x) * 4 + 3];
-          if (alpha > 110) {
+          if (alpha > 115) {
             coords.push({
-              x: x + (Math.random() - 0.5) * 1.3,
-              y: y + (Math.random() - 0.5) * 1.3
+              x: x + (Math.random() - 0.5) * jitter,
+              y: y + (Math.random() - 0.5) * jitter
             });
           }
         }
@@ -642,17 +642,18 @@
       return coords;
     }
 
+    // Larger, bolder "I 🩶 U" positioned near 1/4 from the top
     function sampleBigHeartPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
-      const cy = h * 0.25;
+      const cy = h * 0.21;
       const cx = w * 0.5;
-      const letterSize = Math.min(92, Math.max(52, Math.floor(w * 0.15)));
-      const heartRadius = letterSize * 0.45;
-      const spacing = letterSize * 0.9;
+      const letterSize = Math.min(132, Math.max(76, Math.floor(w * 0.22)));
+      const heartRadius = letterSize * 0.48;
+      const spacing = letterSize * 0.96;
 
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
@@ -701,8 +702,8 @@
           const aVal = data[idx + 3];
           if (aVal > 110) {
             coords.push({
-              x: x + (Math.random() - 0.5) * 1.2,
-              y: y + (Math.random() - 0.5) * 1.2,
+              x: x + (Math.random() - 0.5) * 0.9,
+              y: y + (Math.random() - 0.5) * 0.9,
               isHeart: gVal > rVal ? 1.0 : 0.0
             });
           }
@@ -834,14 +835,14 @@
       const count = selected.length;
       dotCount = count;
 
-      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5);
+      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5, "'Caveat', cursive", 1.2, 1.28);
       const tLen = Math.max(1, textCoords.length);
 
       const heartCoords = sampleBigHeartPoints(w, h);
       const hLen = Math.max(1, heartCoords.length);
 
-      // Position paragraph below "I 🩶 U" (which sits at 0.25) so both fit cleanly on one screen
-      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 7, 0.052, 18, 28, 2, 0.64);
+      // Clean, sharp Quicksand font with generous line spacing and 1px sampling step so every letter is ultra-clear and readable
+      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.044, 17, 25, 1, 0.62, "'Quicksand', sans-serif", 0.25, 1.48);
       const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
@@ -867,15 +868,16 @@
         targetArr[i * 2] = p.x * dpr;
         targetArr[i * 2 + 1] = p.y * dpr;
 
-        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.5) * dpr;
-        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.5) * dpr;
+        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
 
-        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 1.3) * dpr;
-        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.3) * dpr;
+        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 1.0) * dpr;
+        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.0) * dpr;
         isHeartArr[i] = hc.isHeart;
 
-        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 1.2) * dpr;
-        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 1.2) * dpr;
+        // Minimal jitter (0.35px) keeps the paragraph strokes razor-sharp
+        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 0.35) * dpr;
+        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 0.35) * dpr;
 
         const side = i % 4;
         let sx, sy;
@@ -1004,8 +1006,8 @@
       }
 
       if (heartMorphed && !paraMorphed && elapsedSec - heartMorphTimeSec > 1.2) {
-        const heartY = window.innerHeight * 0.25;
-        const heartHitR = Math.min(window.innerWidth * 0.46, 220);
+        const heartY = window.innerHeight * 0.21;
+        const heartHitR = Math.min(window.innerWidth * 0.48, 250);
         if (Math.hypot(e.clientX - cx, e.clientY - heartY) <= heartHitR) {
           paraMorphed = true;
           paraMorphTimeSec = elapsedSec;
