@@ -21,7 +21,45 @@
       touch-action: none;
       user-select: none;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Growing uploaded photo layer behind the particle canvas */
+    #growing-photo-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #growing-photo {
+      max-width: 78vw;
+      max-height: 74vh;
+      width: auto;
+      height: auto;
+      border-radius: 22px;
+      object-fit: contain;
+      opacity: 0;
+      transform: scale(0.35);
+      filter: brightness(0.62) saturate(1.15) drop-shadow(0 0 28px rgba(246, 220, 168, 0.22));
+      transition: opacity 0.9s ease;
+      will-change: transform, opacity;
+    }
+    #growing-photo.active {
+      opacity: 0.34;
+    }
+    #growing-photo.hidden {
+      display: none;
+    }
+
+    canvas {
+      position: relative;
+      z-index: 2;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
 
     .screen {
       position: fixed;
@@ -208,6 +246,11 @@
   </style>
 </head>
 <body>
+  <!-- Growing Uploaded Photo Background -->
+  <div id="growing-photo-wrap">
+    <img id="growing-photo" class="hidden" alt="Memory" />
+  </div>
+
   <!-- Opening Page -->
   <div id="open-page" class="screen">
     <div class="greet-main">Heyy Archanamadhuu</div>
@@ -245,12 +288,24 @@
 
   <script>
     const IMAGE_SRC = "black.png";
+    // Change this to your uploaded photo filename (e.g., "photo.jpg" or "memory.png")
+    const GROW_IMAGE_SRC = "memory.jpg";
+
     const FIRST_WORDS = "I will love you until these flowers destroy";
-    const SECOND_PARAGRAPH = "Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu — Miss Archanamadhuu";
+    const POEM_LINES = [
+      "Ninak ee flowers destory cheyann pattuvegil ni cheyy,",
+      "appo njn ninne love cheyunne nirtham …",
+      "",
+      "ithu destory cheyannell njn thanne vicharikanam,",
+      "so that means you can’t stop me from loving youu",
+      "",
+      "— Miss Archanamadhuu"
+    ];
     const MAX_DOTS = 60000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
+    const growingPhoto = document.getElementById("growing-photo");
     const openPage = document.getElementById("open-page");
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
@@ -274,6 +329,32 @@
     let currentHintStage = 0;
     let startTimeMs = 0;
     let elapsedSec = 0;
+    let growPhotoStartSec = -1;
+    let growPhotoLoaded = false;
+
+    growingPhoto.src = GROW_IMAGE_SRC;
+    growingPhoto.onload = () => {
+      growPhotoLoaded = true;
+    };
+    growingPhoto.onerror = () => {
+      growingPhoto.classList.add("hidden");
+    };
+
+    function updateGrowingPhoto(sec) {
+      if (!growPhotoLoaded || !started) return;
+      if (growPhotoStartSec < 0) {
+        growPhotoStartSec = sec;
+        growingPhoto.classList.remove("hidden");
+        requestAnimationFrame(() => growingPhoto.classList.add("active"));
+      }
+      // Smoothly grows from 0.38x up to 1.06x and gently breathes
+      const tGrow = Math.max(0, sec - growPhotoStartSec);
+      const growProg = Math.min(1, tGrow / 4.2);
+      const eased = growProg * growProg * (3 - 2 * growProg);
+      const breathe = growProg >= 1 ? Math.sin((tGrow - 4.2) * 1.1) * 0.025 : 0;
+      const scale = 0.38 + eased * 0.68 + breathe;
+      growingPhoto.style.transform = `scale(${scale.toFixed(4)})`;
+    }
 
     function showHint() {
       stageHint.classList.remove("hidden");
@@ -435,37 +516,35 @@
               vec2 heartPos = mix(wordsPos, aHeartTarget, smoothH) + hPerp * heartArc * 0.25;
 
               float heartBeat = 0.92 + 0.24 * sin(uTime * 3.4 + aSeed * 6.28);
-              vec3 silverGreyHeart = vec3(0.84, 0.88, 0.94) * (1.42 * heartBeat);
+              vec3 silverGreyHeart = vec3(0.86, 0.90, 0.96) * (1.48 * heartBeat);
               vec3 letterGold = vec3(1.0, 0.88, 0.62) * (1.38 * heartBeat);
               vec3 targetHeartCol = aIsHeart > 0.5 ? silverGreyHeart : letterGold;
 
               curCol = mix(curCol, targetHeartCol, smoothH);
-              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.56 : 1.42) * heartBeat, smoothH);
+              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.62 : 1.38) * heartBeat, smoothH);
               curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              // 82% of particles (aSeed > 0.18) fall down from "I 🩶 U" and form a crisp, readable paragraph below,
-              // while 18% remain up top keeping "I 🩶 U" clearly visible on the same screen
-              if (uParaMorphTime >= 0.0 && aSeed > 0.18) {
+              if (uParaMorphTime >= 0.0 && aSeed > 0.16) {
                 float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = fract(aSeed * 9.17) * 0.32;
+                float pDelay = fract(aSeed * 9.17) * 0.34;
                 float localT = max(0.0, sincePara - pDelay);
 
-                float fallPhase = clamp(localT / 1.2, 0.0, 1.0);
+                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
                 float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
                 float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 65.0 * sin(fallPhase * 2.5);
                 float slowDropY = slowFallCurve * (uRes.y * 0.24 + fract(aSeed * 7.7) * uRes.y * 0.09);
                 vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
 
-                float formProg = clamp((localT - 0.8) / 2.1, 0.0, 1.0);
+                float formProg = clamp((localT - 0.85) / 2.2, 0.0, 1.0);
                 float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
 
                 pos = mix(fallenPos, aParaTarget, smoothP);
 
-                // Crisp, steady warm-ivory/gold tone and smaller dot size so every letter of the paragraph reads cleanly
-                vec3 crispParaCol = vec3(1.0, 0.93, 0.76) * 1.32;
+                float poemShimmer = 0.92 + 0.18 * sin(uTime * 2.2 - aParaTarget.y * 0.008 + aSeed * 6.28);
+                vec3 poemGold = mix(vec3(1.0, 0.91, 0.72), vec3(1.0, 0.81, 0.74), fract(aSeed * 5.37) * 0.3) * (1.32 * poemShimmer);
 
-                vColor = mix(curCol, crispParaCol, smoothP);
-                sizeMult = mix(curSize, 0.86, smoothP);
+                vColor = mix(curCol, poemGold, smoothP);
+                sizeMult = mix(curSize, 0.92 * poemShimmer, smoothP);
                 vAlpha = mix(curAlpha, 1.0, smoothP);
               } else {
                 pos = heartPos;
@@ -502,7 +581,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.6);
+        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.8);
       }
     `;
 
@@ -516,8 +595,8 @@
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
         float core = smoothstep(1.0, 0.15, d);
-        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.38;
-        gl_FragColor = vec4(vColor * (0.96 + 0.32 * core + halo), clamp(vAlpha * (core + halo * 0.45), 0.0, 1.0));
+        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.42;
+        gl_FragColor = vec4(vColor * (0.96 + 0.34 * core + halo), clamp(vAlpha * (core + halo * 0.48), 0.0, 1.0));
       }
     `;
 
@@ -642,7 +721,69 @@
       return coords;
     }
 
-    // Larger, bolder "I 🩶 U" positioned near 1/4 from the top
+    function samplePoemPoints(w, h) {
+      const tCanvas = document.createElement("canvas");
+      tCanvas.width = Math.max(320, Math.floor(w));
+      tCanvas.height = Math.max(240, Math.floor(h));
+      const ctx = tCanvas.getContext("2d");
+
+      let fontSize = Math.min(23, Math.max(15, Math.floor(w * 0.041)));
+      ctx.font = `600 ${fontSize}px 'Quicksand', sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const maxWidth = w * 0.9;
+      const renderedRows = [];
+
+      for (const rawLine of POEM_LINES) {
+        if (rawLine === "") {
+          renderedRows.push({ type: "break" });
+          continue;
+        }
+        const wrapped = wrapCanvasLines(ctx, rawLine, maxWidth);
+        for (const sub of wrapped) {
+          renderedRows.push({ type: "line", text: sub });
+        }
+      }
+
+      const lineStep = fontSize * 1.42;
+      const stanzaBreakStep = fontSize * 0.72;
+      let totalHeight = 0;
+      renderedRows.forEach((row, idx) => {
+        if (idx > 0) {
+          totalHeight += row.type === "break" ? stanzaBreakStep : lineStep;
+        }
+      });
+
+      const centerYRatio = h < 620 ? 0.65 : 0.62;
+      let curY = h * centerYRatio - totalHeight * 0.5;
+
+      ctx.fillStyle = "#ffffff";
+      renderedRows.forEach((row, idx) => {
+        if (idx > 0) {
+          curY += row.type === "break" ? stanzaBreakStep : lineStep;
+        }
+        if (row.type === "line") {
+          ctx.fillText(row.text, w * 0.5, curY);
+        }
+      });
+
+      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
+      const coords = [];
+      for (let y = 0; y < tCanvas.height; y += 1) {
+        for (let x = 0; x < tCanvas.width; x += 1) {
+          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
+          if (alpha > 115) {
+            coords.push({
+              x: x + (Math.random() - 0.5) * 0.35,
+              y: y + (Math.random() - 0.5) * 0.35
+            });
+          }
+        }
+      }
+      return coords;
+    }
+
     function sampleBigHeartPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -651,9 +792,9 @@
 
       const cy = h * 0.21;
       const cx = w * 0.5;
-      const letterSize = Math.min(132, Math.max(76, Math.floor(w * 0.22)));
-      const heartRadius = letterSize * 0.48;
-      const spacing = letterSize * 0.96;
+      const letterSize = Math.min(108, Math.max(62, Math.floor(w * 0.17)));
+      const heartRadius = letterSize * 0.78;
+      const spacing = letterSize * 1.18;
 
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
@@ -664,9 +805,9 @@
 
       ctx.fillStyle = "rgb(0, 255, 0)";
       ctx.beginPath();
-      const topCurveHeight = heartRadius * 0.35;
+      const topCurveHeight = heartRadius * 0.36;
       const hx = cx;
-      const hy = cy - heartRadius * 0.42;
+      const hy = cy - heartRadius * 0.45;
       ctx.moveTo(hx, hy + topCurveHeight);
       ctx.bezierCurveTo(
         hx, hy,
@@ -841,8 +982,7 @@
       const heartCoords = sampleBigHeartPoints(w, h);
       const hLen = Math.max(1, heartCoords.length);
 
-      // Clean, sharp Quicksand font with generous line spacing and 1px sampling step so every letter is ultra-clear and readable
-      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.044, 17, 25, 1, 0.62, "'Quicksand', sans-serif", 0.25, 1.48);
+      const paraCoords = samplePoemPoints(w, h);
       const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
@@ -871,13 +1011,12 @@
         textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
         textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
 
-        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 1.0) * dpr;
-        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.0) * dpr;
+        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 0.9) * dpr;
+        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 0.9) * dpr;
         isHeartArr[i] = hc.isHeart;
 
-        // Minimal jitter (0.35px) keeps the paragraph strokes razor-sharp
-        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 0.35) * dpr;
-        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 0.35) * dpr;
+        paraTargetArr[i * 2] = pc.x * dpr;
+        paraTargetArr[i * 2 + 1] = pc.y * dpr;
 
         const side = i % 4;
         let sx, sy;
@@ -935,6 +1074,8 @@
     function render(now) {
       if (!startTimeMs) startTimeMs = now;
       elapsedSec = (now - startTimeMs) * 0.001;
+
+      updateGrowingPhoto(elapsedSec);
 
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
