@@ -246,17 +246,8 @@
   <script>
     const IMAGE_SRC = "black.png";
     const FIRST_WORDS = "I will love you until these flowers destroy";
-    const POEM_LINES = [
-      "Ninak ee flowers destory cheyann pattuvegil ni cheyy,",
-      "appo njn ninne love cheyunne nirtham …",
-      "",
-      "ithu destory cheyannell njn thanne vicharikanam,",
-      "so that means you can’t stop me from loving youu",
-      "",
-      "— Miss Archanamadhuu"
-    ];
-    const MAX_DOTS = 62000;
-    const BG_FLOWER_DOTS = 3600;
+    const SECOND_PARAGRAPH = "Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu — Miss Archanamadhuu";
+    const MAX_DOTS = 60000;
 
     const canvas = document.getElementById("c");
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
@@ -314,9 +305,6 @@
       attribute float aDust;
       attribute float aSeed;
       attribute float aSize;
-      attribute float aIsBgFlower;
-      attribute vec2 aBgAnchor;
-      attribute vec3 aBgCol;
 
       uniform vec2 uRes;
       uniform float uTime;
@@ -341,29 +329,6 @@
       }
 
       void main() {
-        // Background flowers growing upward from bottom toward top
-        if (aIsBgFlower > 0.5) {
-          float cycleDur = 6.5 + fract(aSeed * 11.3) * 4.5;
-          float prog = fract(uTime / cycleDur + aSeed);
-          float growScale = smoothstep(0.0, 0.35, prog) * (0.55 + 0.65 * prog);
-          float riseY = mix(uRes.y * 1.06, -uRes.y * 0.08, prog);
-          float swayX = sin(uTime * 1.35 + aSeed * 62.83 + prog * 4.0) * (18.0 + 14.0 * prog);
-
-          vec2 bgPos = vec2(aBgAnchor.x + swayX, riseY + aBgAnchor.y * growScale);
-          float fadeEdge = smoothstep(0.0, 0.12, prog) * (1.0 - smoothstep(0.78, 1.0, prog));
-
-          vec2 bgClip = vec2(
-            (bgPos.x / uRes.x) * 2.0 - 1.0,
-            1.0 - (bgPos.y / uRes.y) * 2.0
-          );
-
-          gl_Position = vec4(bgClip, 0.0, 1.0);
-          gl_PointSize = clamp(aSize * (0.7 + 0.55 * growScale), 1.2, 4.8);
-          vColor = aBgCol * (0.85 + 0.3 * sin(uTime * 2.5 + aSeed * 31.4));
-          vAlpha = fadeEdge * 0.42;
-          return;
-        }
-
         float gatherDelay = aSeed * 0.45;
 
         float cy = cos(uRotY), sy = sin(uRotY);
@@ -470,35 +435,37 @@
               vec2 heartPos = mix(wordsPos, aHeartTarget, smoothH) + hPerp * heartArc * 0.25;
 
               float heartBeat = 0.92 + 0.24 * sin(uTime * 3.4 + aSeed * 6.28);
-              vec3 silverGreyHeart = vec3(0.86, 0.90, 0.96) * (1.48 * heartBeat);
+              vec3 silverGreyHeart = vec3(0.84, 0.88, 0.94) * (1.42 * heartBeat);
               vec3 letterGold = vec3(1.0, 0.88, 0.62) * (1.38 * heartBeat);
               vec3 targetHeartCol = aIsHeart > 0.5 ? silverGreyHeart : letterGold;
 
               curCol = mix(curCol, targetHeartCol, smoothH);
-              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.62 : 1.38) * heartBeat, smoothH);
+              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.56 : 1.42) * heartBeat, smoothH);
               curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              if (uParaMorphTime >= 0.0 && aSeed > 0.16) {
+              // 82% of particles (aSeed > 0.18) fall down from "I 🩶 U" and form a crisp, readable paragraph below,
+              // while 18% remain up top keeping "I 🩶 U" clearly visible on the same screen
+              if (uParaMorphTime >= 0.0 && aSeed > 0.18) {
                 float sincePara = max(0.0, uTime - uParaMorphTime);
-                float pDelay = fract(aSeed * 9.17) * 0.34;
+                float pDelay = fract(aSeed * 9.17) * 0.32;
                 float localT = max(0.0, sincePara - pDelay);
 
-                float fallPhase = clamp(localT / 1.25, 0.0, 1.0);
+                float fallPhase = clamp(localT / 1.2, 0.0, 1.0);
                 float slowFallCurve = fallPhase * fallPhase * (2.1 - 1.1 * fallPhase);
                 float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 65.0 * sin(fallPhase * 2.5);
                 float slowDropY = slowFallCurve * (uRes.y * 0.24 + fract(aSeed * 7.7) * uRes.y * 0.09);
                 vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
 
-                float formProg = clamp((localT - 0.85) / 2.2, 0.0, 1.0);
+                float formProg = clamp((localT - 0.8) / 2.1, 0.0, 1.0);
                 float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
 
                 pos = mix(fallenPos, aParaTarget, smoothP);
 
-                float poemShimmer = 0.92 + 0.18 * sin(uTime * 2.2 - aParaTarget.y * 0.008 + aSeed * 6.28);
-                vec3 poemGold = mix(vec3(1.0, 0.91, 0.72), vec3(1.0, 0.81, 0.74), fract(aSeed * 5.37) * 0.3) * (1.32 * poemShimmer);
+                // Crisp, steady warm-ivory/gold tone and smaller dot size so every letter of the paragraph reads cleanly
+                vec3 crispParaCol = vec3(1.0, 0.93, 0.76) * 1.32;
 
-                vColor = mix(curCol, poemGold, smoothP);
-                sizeMult = mix(curSize, 0.92 * poemShimmer, smoothP);
+                vColor = mix(curCol, crispParaCol, smoothP);
+                sizeMult = mix(curSize, 0.86, smoothP);
                 vAlpha = mix(curAlpha, 1.0, smoothP);
               } else {
                 pos = heartPos;
@@ -535,7 +502,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.8);
+        gl_PointSize = clamp(aSize * sizeMult, 1.35, 6.6);
       }
     `;
 
@@ -549,8 +516,8 @@
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
         float core = smoothstep(1.0, 0.15, d);
-        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.42;
-        gl_FragColor = vec4(vColor * (0.96 + 0.34 * core + halo), clamp(vAlpha * (core + halo * 0.48), 0.0, 1.0));
+        float halo = pow(max(0.0, 1.0 - d), 1.8) * 0.38;
+        gl_FragColor = vec4(vColor * (0.96 + 0.32 * core + halo), clamp(vAlpha * (core + halo * 0.45), 0.0, 1.0));
       }
     `;
 
@@ -579,9 +546,6 @@
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
       aSize: gl.getAttribLocation(prog, "aSize"),
-      aIsBgFlower: gl.getAttribLocation(prog, "aIsBgFlower"),
-      aBgAnchor: gl.getAttribLocation(prog, "aBgAnchor"),
-      aBgCol: gl.getAttribLocation(prog, "aBgCol"),
       uRes: gl.getUniformLocation(prog, "uRes"),
       uTime: gl.getUniformLocation(prog, "uTime"),
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
@@ -607,10 +571,7 @@
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
-      size: gl.createBuffer(),
-      isBgFlower: gl.createBuffer(),
-      bgAnchor: gl.createBuffer(),
-      bgCol: gl.createBuffer()
+      size: gl.createBuffer()
     };
 
     function uploadAttr(buf, loc, size, arr) {
@@ -618,47 +579,6 @@
       gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-    }
-
-    // Generate rose/blossom clusters that grow upward from bottom to top in the background
-    function buildBackgroundFlowerOffsets(totalBgDots, w) {
-      const offsets = [];
-      const flowerCount = 14;
-      const petalsPerFlower = 6;
-      const dotsPerPetal = Math.max(8, Math.floor(totalBgDots / (flowerCount * petalsPerFlower)));
-
-      const palette = [
-        [1.0, 0.58, 0.72], // soft rose pink
-        [1.0, 0.78, 0.48], // warm golden blossom
-        [0.92, 0.66, 0.95], // lavender petal
-        [1.0, 0.48, 0.58]  // coral bloom
-      ];
-
-      for (let f = 0; f < flowerCount; f++) {
-        const xSpread = w * (0.08 + 0.84 * ((f + 0.5) / flowerCount)) + (Math.random() - 0.5) * 40;
-        const radius = 16 + (f % 4) * 6;
-        const col = palette[f % palette.length];
-
-        for (let p = 0; p < petalsPerFlower; p++) {
-          const baseAng = (p / petalsPerFlower) * Math.PI * 2 + f * 0.5;
-          for (let d = 0; d < dotsPerPetal; d++) {
-            const t = d / Math.max(1, dotsPerPetal - 1);
-            const petalLen = radius * (0.35 + 0.75 * Math.sin(t * Math.PI));
-            const widthSpread = (Math.random() - 0.5) * radius * 0.36 * Math.sin(t * Math.PI);
-            const px = Math.cos(baseAng) * petalLen - Math.sin(baseAng) * widthSpread;
-            const py = Math.sin(baseAng) * petalLen + Math.cos(baseAng) * widthSpread;
-            offsets.push({
-              anchorX: xSpread,
-              offsetX: px,
-              offsetY: py,
-              r: col[0],
-              g: col[1],
-              b: col[2]
-            });
-          }
-        }
-      }
-      return offsets;
     }
 
     function wrapCanvasLines(ctx, text, maxWidth) {
@@ -722,70 +642,7 @@
       return coords;
     }
 
-    function samplePoemPoints(w, h) {
-      const tCanvas = document.createElement("canvas");
-      tCanvas.width = Math.max(320, Math.floor(w));
-      tCanvas.height = Math.max(240, Math.floor(h));
-      const ctx = tCanvas.getContext("2d");
-
-      let fontSize = Math.min(23, Math.max(15, Math.floor(w * 0.041)));
-      ctx.font = `600 ${fontSize}px 'Quicksand', sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      const maxWidth = w * 0.9;
-      const renderedRows = [];
-
-      for (const rawLine of POEM_LINES) {
-        if (rawLine === "") {
-          renderedRows.push({ type: "break" });
-          continue;
-        }
-        const wrapped = wrapCanvasLines(ctx, rawLine, maxWidth);
-        for (const sub of wrapped) {
-          renderedRows.push({ type: "line", text: sub });
-        }
-      }
-
-      const lineStep = fontSize * 1.42;
-      const stanzaBreakStep = fontSize * 0.72;
-      let totalHeight = 0;
-      renderedRows.forEach((row, idx) => {
-        if (idx > 0) {
-          totalHeight += row.type === "break" ? stanzaBreakStep : lineStep;
-        }
-      });
-
-      const centerYRatio = h < 620 ? 0.65 : 0.62;
-      let curY = h * centerYRatio - totalHeight * 0.5;
-
-      ctx.fillStyle = "#ffffff";
-      renderedRows.forEach((row, idx) => {
-        if (idx > 0) {
-          curY += row.type === "break" ? stanzaBreakStep : lineStep;
-        }
-        if (row.type === "line") {
-          ctx.fillText(row.text, w * 0.5, curY);
-        }
-      });
-
-      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
-      const coords = [];
-      for (let y = 0; y < tCanvas.height; y += 1) {
-        for (let x = 0; x < tCanvas.width; x += 1) {
-          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
-          if (alpha > 115) {
-            coords.push({
-              x: x + (Math.random() - 0.5) * 0.35,
-              y: y + (Math.random() - 0.5) * 0.35
-            });
-          }
-        }
-      }
-      return coords;
-    }
-
-    // Extra-large love symbol (🩶) compared to "I" and "U"
+    // Larger, bolder "I 🩶 U" positioned near 1/4 from the top
     function sampleBigHeartPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -794,9 +651,9 @@
 
       const cy = h * 0.21;
       const cx = w * 0.5;
-      const letterSize = Math.min(108, Math.max(62, Math.floor(w * 0.17)));
-      const heartRadius = letterSize * 0.78;
-      const spacing = letterSize * 1.18;
+      const letterSize = Math.min(132, Math.max(76, Math.floor(w * 0.22)));
+      const heartRadius = letterSize * 0.48;
+      const spacing = letterSize * 0.96;
 
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
@@ -807,9 +664,9 @@
 
       ctx.fillStyle = "rgb(0, 255, 0)";
       ctx.beginPath();
-      const topCurveHeight = heartRadius * 0.36;
+      const topCurveHeight = heartRadius * 0.35;
       const hx = cx;
-      const hy = cy - heartRadius * 0.45;
+      const hy = cy - heartRadius * 0.42;
       ctx.moveTo(hx, hy + topCurveHeight);
       ctx.bezierCurveTo(
         hx, hy,
@@ -967,18 +824,16 @@
       }
 
       let selected = points;
-      const maxMainDots = MAX_DOTS - BG_FLOWER_DOTS;
-      if (points.length > maxMainDots) {
+      if (points.length > MAX_DOTS) {
         selected = [];
-        const step = points.length / maxMainDots;
-        for (let i = 0; i < maxMainDots; i++) {
+        const step = points.length / MAX_DOTS;
+        for (let i = 0; i < MAX_DOTS; i++) {
           selected.push(points[Math.floor(i * step)]);
         }
       }
 
-      const bgOffsets = buildBackgroundFlowerOffsets(BG_FLOWER_DOTS, w);
-      const totalCount = selected.length + bgOffsets.length;
-      dotCount = totalCount;
+      const count = selected.length;
+      dotCount = count;
 
       const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5, "'Caveat', cursive", 1.2, 1.28);
       const tLen = Math.max(1, textCoords.length);
@@ -986,96 +841,75 @@
       const heartCoords = sampleBigHeartPoints(w, h);
       const hLen = Math.max(1, heartCoords.length);
 
-      const paraCoords = samplePoemPoints(w, h);
+      // Clean, sharp Quicksand font with generous line spacing and 1px sampling step so every letter is ultra-clear and readable
+      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.044, 17, 25, 1, 0.62, "'Quicksand', sans-serif", 0.25, 1.48);
       const pLen = Math.max(1, paraCoords.length);
 
-      const startArr = new Float32Array(totalCount * 2);
-      const sphereArr = new Float32Array(totalCount * 3);
-      const targetArr = new Float32Array(totalCount * 2);
-      const textTargetArr = new Float32Array(totalCount * 2);
-      const heartTargetArr = new Float32Array(totalCount * 2);
-      const isHeartArr = new Float32Array(totalCount);
-      const paraTargetArr = new Float32Array(totalCount * 2);
-      const colorArr = new Float32Array(totalCount * 3);
-      const dustArr = new Float32Array(totalCount);
-      const seedArr = new Float32Array(totalCount);
-      const sizeArr = new Float32Array(totalCount);
-      const isBgFlowerArr = new Float32Array(totalCount);
-      const bgAnchorArr = new Float32Array(totalCount * 2);
-      const bgColArr = new Float32Array(totalCount * 3);
+      const startArr = new Float32Array(count * 2);
+      const sphereArr = new Float32Array(count * 3);
+      const targetArr = new Float32Array(count * 2);
+      const textTargetArr = new Float32Array(count * 2);
+      const heartTargetArr = new Float32Array(count * 2);
+      const isHeartArr = new Float32Array(count);
+      const paraTargetArr = new Float32Array(count * 2);
+      const colorArr = new Float32Array(count * 3);
+      const dustArr = new Float32Array(count);
+      const seedArr = new Float32Array(count);
+      const sizeArr = new Float32Array(count);
 
       const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-      for (let i = 0; i < totalCount; i++) {
-        if (i < selected.length) {
-          const p = selected[i];
-          const tc = textCoords[i % tLen];
-          const hc = heartCoords[i % hLen];
-          const pc = paraCoords[i % pLen];
+      for (let i = 0; i < count; i++) {
+        const p = selected[i];
+        const tc = textCoords[i % tLen];
+        const hc = heartCoords[i % hLen];
+        const pc = paraCoords[i % pLen];
 
-          targetArr[i * 2] = p.x * dpr;
-          targetArr[i * 2 + 1] = p.y * dpr;
+        targetArr[i * 2] = p.x * dpr;
+        targetArr[i * 2 + 1] = p.y * dpr;
 
-          textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
-          textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
 
-          heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 0.9) * dpr;
-          heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 0.9) * dpr;
-          isHeartArr[i] = hc.isHeart;
+        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 1.0) * dpr;
+        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.0) * dpr;
+        isHeartArr[i] = hc.isHeart;
 
-          paraTargetArr[i * 2] = pc.x * dpr;
-          paraTargetArr[i * 2 + 1] = pc.y * dpr;
+        // Minimal jitter (0.35px) keeps the paragraph strokes razor-sharp
+        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 0.35) * dpr;
+        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 0.35) * dpr;
 
-          const side = i % 4;
-          let sx, sy;
-          if (side === 0) {
-            sx = Math.random() * w;
-            sy = -20 - Math.random() * 140;
-          } else if (side === 1) {
-            sx = w + 20 + Math.random() * 140;
-            sy = Math.random() * h;
-          } else if (side === 2) {
-            sx = Math.random() * w;
-            sy = h + 20 + Math.random() * 140;
-          } else {
-            sx = -20 - Math.random() * 140;
-            sy = Math.random() * h;
-          }
-          startArr[i * 2] = sx * dpr;
-          startArr[i * 2 + 1] = sy * dpr;
-
-          const syUnit = 1 - (i / Math.max(1, selected.length - 1)) * 2;
-          const rAtY = Math.sqrt(Math.max(0, 1 - syUnit * syUnit));
-          const theta = goldenAngle * i;
-          sphereArr[i * 3] = Math.cos(theta) * rAtY;
-          sphereArr[i * 3 + 1] = syUnit;
-          sphereArr[i * 3 + 2] = Math.sin(theta) * rAtY;
-
-          colorArr[i * 3] = p.r;
-          colorArr[i * 3 + 1] = p.g;
-          colorArr[i * 3 + 2] = p.b;
-          dustArr[i] = p.isDust;
-          seedArr[i] = Math.random();
-          sizeArr[i] = p.size;
-          isBgFlowerArr[i] = 0.0;
-          bgAnchorArr[i * 2] = 0.0;
-          bgAnchorArr[i * 2 + 1] = 0.0;
-          bgColArr[i * 3] = 0.0;
-          bgColArr[i * 3 + 1] = 0.0;
-          bgColArr[i * 3 + 2] = 0.0;
+        const side = i % 4;
+        let sx, sy;
+        if (side === 0) {
+          sx = Math.random() * w;
+          sy = -20 - Math.random() * 140;
+        } else if (side === 1) {
+          sx = w + 20 + Math.random() * 140;
+          sy = Math.random() * h;
+        } else if (side === 2) {
+          sx = Math.random() * w;
+          sy = h + 20 + Math.random() * 140;
         } else {
-          const bg = bgOffsets[i - selected.length];
-          isBgFlowerArr[i] = 1.0;
-          bgAnchorArr[i * 2] = bg.anchorX * dpr;
-          bgAnchorArr[i * 2 + 1] = bg.offsetY * dpr;
-          startArr[i * 2] = bg.offsetX * dpr;
-          startArr[i * 2 + 1] = 0.0;
-          bgColArr[i * 3] = bg.r;
-          bgColArr[i * 3 + 1] = bg.g;
-          bgColArr[i * 3 + 2] = bg.b;
-          seedArr[i] = Math.random();
-          sizeArr[i] = 1.65 * dpr;
+          sx = -20 - Math.random() * 140;
+          sy = Math.random() * h;
         }
+        startArr[i * 2] = sx * dpr;
+        startArr[i * 2 + 1] = sy * dpr;
+
+        const syUnit = 1 - (i / Math.max(1, count - 1)) * 2;
+        const rAtY = Math.sqrt(Math.max(0, 1 - syUnit * syUnit));
+        const theta = goldenAngle * i;
+        sphereArr[i * 3] = Math.cos(theta) * rAtY;
+        sphereArr[i * 3 + 1] = syUnit;
+        sphereArr[i * 3 + 2] = Math.sin(theta) * rAtY;
+
+        colorArr[i * 3] = p.r;
+        colorArr[i * 3 + 1] = p.g;
+        colorArr[i * 3 + 2] = p.b;
+        dustArr[i] = p.isDust;
+        seedArr[i] = Math.random();
+        sizeArr[i] = p.size;
       }
 
       uploadAttr(bufs.start, locs.aStart, 2, startArr);
@@ -1089,9 +923,6 @@
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
       uploadAttr(bufs.size, locs.aSize, 1, sizeArr);
-      uploadAttr(bufs.isBgFlower, locs.aIsBgFlower, 1, isBgFlowerArr);
-      uploadAttr(bufs.bgAnchor, locs.aBgAnchor, 2, bgAnchorArr);
-      uploadAttr(bufs.bgCol, locs.aBgCol, 3, bgColArr);
 
       ready = true;
     }
