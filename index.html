@@ -205,54 +205,6 @@
       0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
       50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
     }
-
-    #big-heart-badge {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%) scale(0.88);
-      z-index: 16;
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 24px;
-      border-radius: 999px;
-      background: rgba(12, 14, 16, 0.55);
-      border: 1px solid rgba(246, 220, 168, 0.35);
-      box-shadow: 0 0 32px rgba(246, 220, 168, 0.22);
-      color: #fff6e6;
-      font-family: 'Caveat', cursive;
-      font-size: clamp(42px, 11vw, 68px);
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.7s ease, transform 0.35s ease, box-shadow 0.35s ease;
-      animation: heartFloat 2.8s infinite ease-in-out;
-    }
-    #big-heart-badge.visible {
-      opacity: 1;
-      pointer-events: auto;
-      transform: translate(-50%, -50%) scale(1);
-    }
-    #big-heart-badge.hidden {
-      display: none;
-    }
-    .heart-glyph {
-      color: #c8cdd4;
-      font-size: clamp(46px, 12vw, 74px);
-      text-shadow: 0 0 22px rgba(220, 228, 238, 0.75), 0 0 38px rgba(246, 220, 168, 0.35);
-      transition: transform 0.25s ease;
-    }
-    #big-heart-badge:hover .heart-glyph,
-    #big-heart-badge:active .heart-glyph {
-      transform: scale(1.16);
-    }
-    @keyframes heartFloat {
-      0%, 100% { transform: translate(-50%, -50%) scale(0.98); }
-      50% { transform: translate(-50%, -52%) scale(1.03); }
-    }
   </style>
 </head>
 <body>
@@ -287,13 +239,7 @@
     </div>
   </div>
 
-  <div id="sphere-hint" class="floating-hint hidden">Touch me</div>
-  <div id="flower-hint" class="floating-hint hidden">Touch me</div>
-  <button id="big-heart-badge" class="hidden" type="button" aria-label="I love you">
-    <span>I</span>
-    <span class="heart-glyph" aria-hidden="true">&#129293;</span>
-    <span>U</span>
-  </button>
+  <div id="stage-hint" class="floating-hint hidden">Touch me</div>
 
   <canvas id="c"></canvas>
 
@@ -309,24 +255,36 @@
     const openImageBtn = document.getElementById("open-image-btn");
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
-    const sphereHint = document.getElementById("sphere-hint");
-    const flowerHint = document.getElementById("flower-hint");
-    const bigHeartBadge = document.getElementById("big-heart-badge");
+    const stageHint = document.getElementById("stage-hint");
 
     let started = false;
     let ready = false;
     let dotCount = 0;
     let pointer = { x: -9999, y: -9999, active: false };
+
+    // Stage flags & timestamps
     let blasted = false;
     let blastTimeSec = -1;
     let textMorphed = false;
     let textMorphTimeSec = -1;
+    let heartMorphed = false;
+    let heartMorphTimeSec = -1;
     let paraMorphed = false;
     let paraMorphTimeSec = -1;
-    let sphereHintShown = false;
-    let flowerHintShown = false;
-    let heartShown = false;
+
+    let currentHintStage = 0;
     let startTimeMs = 0;
+    let elapsedSec = 0;
+
+    function showHint() {
+      stageHint.classList.remove("hidden");
+      requestAnimationFrame(() => stageHint.classList.add("visible"));
+    }
+
+    function hideHint() {
+      stageHint.classList.remove("visible");
+      stageHint.classList.add("hidden");
+    }
 
     openImageBtn.addEventListener("click", () => {
       openPage.classList.add("fade-out");
@@ -336,24 +294,13 @@
       }, 450);
     });
 
-    function triggerHeartFallToParagraph() {
-      if (!textMorphed || paraMorphed) return;
-      paraMorphed = true;
-      paraMorphTimeSec = elapsedSec;
-      bigHeartBadge.classList.remove("visible");
-      bigHeartBadge.classList.add("hidden");
-    }
-
-    bigHeartBadge.addEventListener("click", (e) => {
-      e.stopPropagation();
-      triggerHeartFallToParagraph();
-    });
-
     const vsSource = `
       attribute vec2 aStart;
       attribute vec3 aSphere;
       attribute vec2 aTarget;
       attribute vec2 aTextTarget;
+      attribute vec2 aHeartTarget;
+      attribute float aIsHeart;
       attribute vec2 aParaTarget;
       attribute vec3 aColor;
       attribute float aDust;
@@ -365,6 +312,7 @@
       uniform float uGatherEnd;
       uniform float uBlastTime;
       uniform float uTextMorphTime;
+      uniform float uHeartMorphTime;
       uniform float uParaMorphTime;
       uniform float uRotY;
       uniform float uTiltX;
@@ -406,6 +354,7 @@
         vec2 pos;
         float sizeMult = 1.0;
 
+        // Stage 1: Sphere gathering & rotation
         if (uBlastTime < 0.0) {
           float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
           float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
@@ -416,6 +365,7 @@
           vColor = richColor * sphereGlow;
           vAlpha = uTime < gatherDelay ? 0.0 : (0.35 + frontLight * 0.65);
         } else {
+          // Stage 2: Blast -> Flower bouquet
           float sinceBlast = max(0.0, uTime - uBlastTime);
           float blastDuration = 0.85;
           float settleStart = 0.55;
@@ -461,6 +411,7 @@
           vec3 roseGold = vec3(1.0, 0.68, 0.78);
           vec3 glowingWordsCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
 
+          // Stage 3: Touch flowers -> Centered glowing words
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float tDelay = aSeed * 0.35;
@@ -476,28 +427,58 @@
             float curSize = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
             float curAlpha = mix(flowerAlpha, 1.0, smoothT);
 
-            // Phase 4: Particles fall downward like gravity first, then rise/form into the paragraph
-            if (uParaMorphTime >= 0.0) {
-              float sincePara = max(0.0, uTime - uParaMorphTime);
-              float pDelay = aSeed * 0.25;
-              float localT = max(0.0, sincePara - pDelay);
+            // Stage 4: Touch words -> Particle "I 🩶 U" at 1/4 from top
+            if (uHeartMorphTime >= 0.0) {
+              float sinceHeart = max(0.0, uTime - uHeartMorphTime);
+              float hDelay = aSeed * 0.3;
+              float hProg = clamp((sinceHeart - hDelay) / 1.45, 0.0, 1.0);
+              float smoothH = hProg * hProg * (3.0 - 2.0 * hProg);
 
-              float fallPhase = clamp(localT / 0.75, 0.0, 1.0);
-              float gravityDrop = fallPhase * fallPhase * (uRes.y * 0.34 + aSeed * uRes.y * 0.14);
-              float swayX = sin(localT * 6.5 + aSeed * 25.13) * 22.0 * fallPhase;
-              vec2 fallenPos = wordsPos + vec2(swayX, gravityDrop);
+              float heartArc = sin(smoothH * 3.14159) * 26.0 * (0.3 + 0.7 * aSeed);
+              vec2 hDir = normalize(aHeartTarget - wordsPos + vec2(0.0001));
+              vec2 hPerp = vec2(-hDir.y, hDir.x);
+              vec2 heartPos = mix(wordsPos, aHeartTarget, smoothH) + hPerp * heartArc * 0.25;
 
-              float formProg = clamp((localT - 0.55) / 1.95, 0.0, 1.0);
-              float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
+              float heartBeat = 0.9 + 0.28 * sin(uTime * 3.6 + aSeed * 6.28);
+              vec3 silverGreyHeart = vec3(0.82, 0.86, 0.92) * (1.42 * heartBeat);
+              vec3 letterGold = vec3(1.0, 0.88, 0.62) * (1.38 * heartBeat);
+              vec3 targetHeartCol = aIsHeart > 0.5 ? silverGreyHeart : letterGold;
 
-              pos = mix(fallenPos, aParaTarget, smoothP);
+              curCol = mix(curCol, targetHeartCol, smoothH);
+              curSize = mix(curSize, (aIsHeart > 0.5 ? 1.52 : 1.38) * heartBeat, smoothH);
+              curAlpha = mix(curAlpha, 1.0, smoothH);
 
-              float paraPulse = 0.88 + 0.26 * sin(uTime * 2.4 - aParaTarget.y * 0.006 + aSeed * 6.28);
-              vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
+              // Stage 5: Touch "I 🩶 U" -> Break & fall slowly into the final paragraph
+              if (uParaMorphTime >= 0.0) {
+                float sincePara = max(0.0, uTime - uParaMorphTime);
+                float pDelay = aSeed * 0.28;
+                float localT = max(0.0, sincePara - pDelay);
 
-              vColor = mix(curCol, paraGold, smoothP);
-              sizeMult = mix(curSize, 1.16 * paraPulse, smoothP);
-              vAlpha = mix(curAlpha, 0.98, smoothP);
+                // Break outward slightly & fall slowly downward
+                float breakFall = clamp(localT / 1.35, 0.0, 1.0);
+                float slowFallCurve = breakFall * breakFall * (2.2 - 1.2 * breakFall);
+                float breakSpreadX = (fract(aSeed * 19.31) - 0.5) * 95.0 * sin(breakFall * 2.4);
+                float slowDropY = slowFallCurve * (uRes.y * 0.42 + aSeed * uRes.y * 0.16);
+                vec2 fallenPos = heartPos + vec2(breakSpreadX, slowDropY);
+
+                // Slowly assemble from fallen particles into the paragraph
+                float formProg = clamp((localT - 0.95) / 2.35, 0.0, 1.0);
+                float smoothP = formProg * formProg * (3.0 - 2.0 * formProg);
+
+                pos = mix(fallenPos, aParaTarget, smoothP);
+
+                float paraPulse = 0.88 + 0.24 * sin(uTime * 2.4 - aParaTarget.y * 0.006 + aSeed * 6.28);
+                vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
+
+                vColor = mix(curCol, paraGold, smoothP);
+                sizeMult = mix(curSize, 1.15 * paraPulse, smoothP);
+                vAlpha = mix(curAlpha, 0.98, smoothP);
+              } else {
+                pos = heartPos;
+                vColor = curCol;
+                sizeMult = curSize;
+                vAlpha = curAlpha;
+              }
             } else {
               pos = wordsPos;
               vColor = curCol;
@@ -564,6 +545,8 @@
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
       aTextTarget: gl.getAttribLocation(prog, "aTextTarget"),
+      aHeartTarget: gl.getAttribLocation(prog, "aHeartTarget"),
+      aIsHeart: gl.getAttribLocation(prog, "aIsHeart"),
       aParaTarget: gl.getAttribLocation(prog, "aParaTarget"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
@@ -574,6 +557,7 @@
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
       uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
       uTextMorphTime: gl.getUniformLocation(prog, "uTextMorphTime"),
+      uHeartMorphTime: gl.getUniformLocation(prog, "uHeartMorphTime"),
       uParaMorphTime: gl.getUniformLocation(prog, "uParaMorphTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
@@ -587,6 +571,8 @@
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
       textTarget: gl.createBuffer(),
+      heartTarget: gl.createBuffer(),
+      isHeart: gl.createBuffer(),
       paraTarget: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
@@ -618,7 +604,7 @@
       return lines;
     }
 
-    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step) {
+    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step, centerYRatio = 0.5) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
@@ -639,7 +625,7 @@
 
       const lineGap = fontSize * 1.28;
       const totalHeight = (lines.length - 1) * lineGap;
-      const startY = h * 0.5 - totalHeight * 0.5;
+      const startY = h * centerYRatio - totalHeight * 0.5;
 
       ctx.fillStyle = "#ffffff";
       lines.forEach((line, idx) => {
@@ -655,6 +641,78 @@
             coords.push({
               x: x + (Math.random() - 0.5) * 1.3,
               y: y + (Math.random() - 0.5) * 1.3
+            });
+          }
+        }
+      }
+      return coords;
+    }
+
+    // Sample big "I 🩶 U" at 1/4 from the top of the screen
+    function sampleBigHeartPoints(w, h) {
+      const tCanvas = document.createElement("canvas");
+      tCanvas.width = Math.max(320, Math.floor(w));
+      tCanvas.height = Math.max(240, Math.floor(h));
+      const ctx = tCanvas.getContext("2d");
+
+      const cy = h * 0.25;
+      const cx = w * 0.5;
+      const letterSize = Math.min(96, Math.max(54, Math.floor(w * 0.16)));
+      const heartRadius = letterSize * 0.46;
+      const spacing = letterSize * 0.92;
+
+      // Draw "I" and "U" in Red channel so shader can color them warm gold
+      ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgb(255, 0, 0)";
+      ctx.fillText("I", cx - spacing, cy);
+      ctx.fillText("U", cx + spacing, cy);
+
+      // Draw classic curved heart in Green channel so shader colors it silver-grey 🩶
+      ctx.fillStyle = "rgb(0, 255, 0)";
+      ctx.beginPath();
+      const topCurveHeight = heartRadius * 0.35;
+      const hx = cx;
+      const hy = cy - heartRadius * 0.42;
+      ctx.moveTo(hx, hy + topCurveHeight);
+      ctx.bezierCurveTo(
+        hx, hy,
+        hx - heartRadius, hy,
+        hx - heartRadius, hy + topCurveHeight
+      );
+      ctx.bezierCurveTo(
+        hx - heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
+        hx, hy + (heartRadius + topCurveHeight) * 0.85,
+        hx, hy + heartRadius * 1.18
+      );
+      ctx.bezierCurveTo(
+        hx, hy + (heartRadius + topCurveHeight) * 0.85,
+        hx + heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
+        hx + heartRadius, hy + topCurveHeight
+      );
+      ctx.bezierCurveTo(
+        hx + heartRadius, hy,
+        hx, hy,
+        hx, hy + topCurveHeight
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
+      const coords = [];
+      const step = 2;
+      for (let y = 0; y < tCanvas.height; y += step) {
+        for (let x = 0; x < tCanvas.width; x += step) {
+          const idx = (y * tCanvas.width + x) * 4;
+          const rVal = data[idx];
+          const gVal = data[idx + 1];
+          const aVal = data[idx + 3];
+          if (aVal > 110) {
+            coords.push({
+              x: x + (Math.random() - 0.5) * 1.2,
+              y: y + (Math.random() - 0.5) * 1.2,
+              isHeart: gVal > rVal ? 1.0 : 0.0
             });
           }
         }
@@ -785,16 +843,21 @@
       const count = selected.length;
       dotCount = count;
 
-      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2);
+      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2, 0.5);
       const tLen = Math.max(1, textCoords.length);
 
-      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.056, 20, 32, 2);
+      const heartCoords = sampleBigHeartPoints(w, h);
+      const hLen = Math.max(1, heartCoords.length);
+
+      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.056, 20, 32, 2, 0.54);
       const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
       const sphereArr = new Float32Array(count * 3);
       const targetArr = new Float32Array(count * 2);
       const textTargetArr = new Float32Array(count * 2);
+      const heartTargetArr = new Float32Array(count * 2);
+      const isHeartArr = new Float32Array(count);
       const paraTargetArr = new Float32Array(count * 2);
       const colorArr = new Float32Array(count * 3);
       const dustArr = new Float32Array(count);
@@ -806,6 +869,7 @@
       for (let i = 0; i < count; i++) {
         const p = selected[i];
         const tc = textCoords[i % tLen];
+        const hc = heartCoords[i % hLen];
         const pc = paraCoords[i % pLen];
 
         targetArr[i * 2] = p.x * dpr;
@@ -813,6 +877,10 @@
 
         textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.5) * dpr;
         textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.5) * dpr;
+
+        heartTargetArr[i * 2] = (hc.x + (Math.random() - 0.5) * 1.3) * dpr;
+        heartTargetArr[i * 2 + 1] = (hc.y + (Math.random() - 0.5) * 1.3) * dpr;
+        isHeartArr[i] = hc.isHeart;
 
         paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 1.2) * dpr;
         paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 1.2) * dpr;
@@ -854,6 +922,8 @@
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
       uploadAttr(bufs.textTarget, locs.aTextTarget, 2, textTargetArr);
+      uploadAttr(bufs.heartTarget, locs.aHeartTarget, 2, heartTargetArr);
+      uploadAttr(bufs.isHeart, locs.aIsHeart, 1, isHeartArr);
       uploadAttr(bufs.paraTarget, locs.aParaTarget, 2, paraTargetArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
@@ -867,7 +937,6 @@
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const GATHER_END_SEC = 1.25;
-    let elapsedSec = 0;
 
     function render(now) {
       if (!startTimeMs) startTimeMs = now;
@@ -876,22 +945,19 @@
       gl.clearColor(0.0, 0.0, 0.0, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      if (!blasted && !sphereHintShown && elapsedSec > GATHER_END_SEC * 0.7) {
-        sphereHintShown = true;
-        sphereHint.classList.remove("hidden");
-        requestAnimationFrame(() => sphereHint.classList.add("visible"));
-      }
-
-      if (blasted && !textMorphed && !flowerHintShown && elapsedSec - blastTimeSec > 2.6) {
-        flowerHintShown = true;
-        flowerHint.classList.remove("hidden");
-        requestAnimationFrame(() => flowerHint.classList.add("visible"));
-      }
-
-      if (textMorphed && !paraMorphed && !heartShown && elapsedSec - textMorphTimeSec > 1.9) {
-        heartShown = true;
-        bigHeartBadge.classList.remove("hidden");
-        requestAnimationFrame(() => bigHeartBadge.classList.add("visible"));
+      // Show "Touch me" at each interactive stage
+      if (!blasted && currentHintStage < 1 && elapsedSec > GATHER_END_SEC * 0.7) {
+        currentHintStage = 1;
+        showHint();
+      } else if (blasted && !textMorphed && currentHintStage < 2 && elapsedSec - blastTimeSec > 2.6) {
+        currentHintStage = 2;
+        showHint();
+      } else if (textMorphed && !heartMorphed && currentHintStage < 3 && elapsedSec - textMorphTimeSec > 1.8) {
+        currentHintStage = 3;
+        showHint();
+      } else if (heartMorphed && !paraMorphed && currentHintStage < 4 && elapsedSec - heartMorphTimeSec > 1.7) {
+        currentHintStage = 4;
+        showHint();
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -904,6 +970,7 @@
       gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
       gl.uniform1f(locs.uBlastTime, blastTimeSec);
       gl.uniform1f(locs.uTextMorphTime, textMorphTimeSec);
+      gl.uniform1f(locs.uHeartMorphTime, heartMorphTimeSec);
       gl.uniform1f(locs.uParaMorphTime, paraMorphTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
@@ -918,21 +985,45 @@
 
     function handleCanvasTouch(e) {
       if (!started) return;
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.5;
+
+      // 1. Touch sphere -> blast into flowers
       if (!blasted) {
-        const cx = window.innerWidth * 0.5;
-        const cy = window.innerHeight * 0.5;
         const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
         if (Math.hypot(e.clientX - cx, e.clientY - cy) <= hitRadius) {
           blasted = true;
           blastTimeSec = elapsedSec;
-          sphereHint.classList.remove("visible");
-          sphereHint.classList.add("hidden");
+          hideHint();
         }
-      } else if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
+        return;
+      }
+
+      // 2. Touch flowers -> centered glowing words
+      if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
         textMorphed = true;
         textMorphTimeSec = elapsedSec;
-        flowerHint.classList.remove("visible");
-        flowerHint.classList.add("hidden");
+        hideHint();
+        return;
+      }
+
+      // 3. Touch words -> "I 🩶 U" at 1/4 from top
+      if (textMorphed && !heartMorphed && elapsedSec - textMorphTimeSec > 1.3) {
+        heartMorphed = true;
+        heartMorphTimeSec = elapsedSec;
+        hideHint();
+        return;
+      }
+
+      // 4. Touch particle "I 🩶 U" (around 1/4 from top) -> break, fall slowly, and arrange into paragraph
+      if (heartMorphed && !paraMorphed && elapsedSec - heartMorphTimeSec > 1.2) {
+        const heartY = window.innerHeight * 0.25;
+        const heartHitR = Math.min(window.innerWidth * 0.46, 220);
+        if (Math.hypot(e.clientX - cx, e.clientY - heartY) <= heartHitR) {
+          paraMorphed = true;
+          paraMorphTimeSec = elapsedSec;
+          hideHint();
+        }
       }
     }
 
