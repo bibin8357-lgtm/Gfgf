@@ -394,24 +394,26 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
+          // Slow full-screen blow before settling into the "I 🩶 U" + "Archanamadhu" arrangement
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
-            float blowDur = 0.55;
-            float formStart = 0.38;
-            float formDur = 1.65 + aSeed * 0.4;
+            float blowDur = 1.65;
+            float formStart = 1.25;
+            float formDur = 2.45 + aSeed * 0.55;
 
             float blowProg = clamp(sinceText / blowDur, 0.0, 1.0);
-            float blowOut = sin(blowProg * 3.14159) * (max(uRes.x, uRes.y) * 0.24 * (0.4 + 0.6 * aSeed));
+            float slowBlowEase = blowProg * blowProg * (3.0 - 2.0 * blowProg);
+            float fullScreenRadius = length(uRes) * (0.48 + 0.36 * aSeed);
 
             float formProg = clamp((sinceText - formStart) / formDur, 0.0, 1.0);
             float smoothF = formProg * formProg * (3.0 - 2.0 * formProg);
 
-            vec2 outDir = normalize(flowerPos - center + vec2(cos(aSeed * 62.83), sin(aSeed * 62.83)) * 12.0);
-            vec2 blownFlowerPos = flowerPos + outDir * blowOut * (1.0 - smoothF);
+            vec2 outDir = normalize(flowerPos - center + vec2(cos(aSeed * 62.8318), sin(aSeed * 62.8318)) * 24.0);
+            vec2 blownFullPos = flowerPos + outDir * (fullScreenRadius * slowBlowEase) * (1.0 - smoothF);
 
-            float arcSwirl = sin(smoothF * 3.14159) * 22.0 * (0.3 + 0.7 * aSeed);
+            float driftSwirl = sin(blowProg * 3.14159) * 34.0 * (1.0 - smoothF);
             vec2 perp = vec2(-outDir.y, outDir.x);
-            pos = mix(blownFlowerPos, aTextTarget, smoothF) + perp * arcSwirl * 0.25;
+            pos = mix(blownFullPos, aTextTarget, smoothF) + perp * driftSwirl * 0.35;
 
             float glowPulse = 0.88 + 0.32 * sin(uTime * 3.0 - aTextTarget.x * 0.008 + aSeed * 6.28);
             vec3 heartSilver = vec3(0.86, 0.90, 0.96) * (1.48 * glowPulse);
