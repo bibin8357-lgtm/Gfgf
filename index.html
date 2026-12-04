@@ -205,6 +205,72 @@
       0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
       50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
     }
+
+    #after-words-btn {
+      position: fixed;
+      bottom: 28px;
+      right: 26px;
+      z-index: 16;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(244, 213, 166, 0.85);
+      background: rgba(244, 213, 166, 0.16);
+      color: #fff6e6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 22px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.7s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    #after-words-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #after-words-btn:hover, #after-words-btn:active {
+      background: rgba(244, 213, 166, 0.3);
+      box-shadow: 0 0 22px rgba(244, 213, 166, 0.42);
+      transform: scale(1.06);
+    }
+
+    #final-note-page {
+      z-index: 25;
+      overflow-y: auto;
+      padding: 32px 20px 44px;
+    }
+    .note-box {
+      width: 100%;
+      max-width: 540px;
+      margin: auto;
+      background: rgba(255, 248, 236, 0.04);
+      border: 1px solid rgba(244, 213, 166, 0.28);
+      border-radius: 20px;
+      padding: 30px 24px 28px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), inset 0 0 28px rgba(244, 213, 166, 0.05);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .note-text {
+      font-family: 'Caveat', cursive;
+      font-size: clamp(24px, 6.2vw, 31px);
+      font-weight: 500;
+      line-height: 1.5;
+      color: #f6ece0;
+      letter-spacing: 0.01em;
+    }
+    .note-recipient {
+      font-family: 'Indie Flower', cursive;
+      font-size: clamp(20px, 5vw, 25px);
+      color: #f6dca8;
+      margin-top: 4px;
+    }
   </style>
 </head>
 <body>
@@ -240,6 +306,17 @@
   </div>
 
   <div id="sphere-hint" class="hidden">Touch me</div>
+  <button id="after-words-btn" type="button" aria-label="Next page">&rarr;</button>
+
+  <!-- Extra Text Page -->
+  <div id="final-note-page" class="screen hidden">
+    <div class="note-box">
+      <p class="note-text">
+        Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu
+      </p>
+      <div class="note-recipient">Miss Archanamadhuu</div>
+    </div>
+  </div>
 
   <canvas id="c"></canvas>
 
@@ -255,6 +332,8 @@
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
     const sphereHint = document.getElementById("sphere-hint");
+    const afterWordsBtn = document.getElementById("after-words-btn");
+    const finalNotePage = document.getElementById("final-note-page");
 
     let started = false;
     let ready = false;
@@ -265,6 +344,7 @@
     let textMorphed = false;
     let textMorphTimeSec = -1;
     let hintShown = false;
+    let nextBtnShown = false;
     let startTimeMs = 0;
 
     openImageBtn.addEventListener("click", () => {
@@ -273,6 +353,13 @@
         openPage.classList.add("hidden");
         touchPage.classList.remove("hidden");
       }, 450);
+    });
+
+    afterWordsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      afterWordsBtn.classList.remove("visible");
+      finalNotePage.classList.remove("hidden");
+      requestAnimationFrame(() => finalNotePage.classList.remove("fade-out"));
     });
 
     const vsSource = `
@@ -380,20 +467,17 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
-          // Phase 3: When she touches the flowers again, particles morph into the glowing words
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float tDelay = aSeed * 0.35;
             float tProg = clamp((sinceText - tDelay) / 1.55, 0.0, 1.0);
             float smoothT = tProg * tProg * (3.0 - 2.0 * tProg);
 
-            // Brief outward shimmer before snapping cleanly into each letter
             float arcLift = sin(smoothT * 3.14159) * 28.0 * (0.3 + 0.7 * aSeed);
             vec2 textDir = normalize(aTextTarget - flowerPos + vec2(0.0001));
             vec2 perp = vec2(-textDir.y, textDir.x);
             pos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
 
-            // Gentle breathing glow across the formed text
             float pulseWave = 0.85 + 0.35 * sin(uTime * 3.2 - aTextTarget.x * 0.008 + aSeed * 6.28);
             vec3 warmGold = vec3(1.0, 0.84, 0.52);
             vec3 roseGold = vec3(1.0, 0.68, 0.78);
@@ -438,7 +522,6 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        // Soft luminous halo core so glowing words radiate light
         float core = smoothstep(1.0, 0.12, d);
         float halo = pow(max(0.0, 1.0 - d), 1.6) * 0.45;
         gl_FragColor = vec4(vColor * (0.95 + 0.35 * core + halo), clamp(vAlpha * (core + halo * 0.5), 0.0, 1.0));
@@ -497,7 +580,6 @@
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     }
 
-    // Sample points along the text "I will love you until these flowers destroy"
     function sampleTextPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -509,7 +591,6 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      // Wrap cleanly into two balanced lines so it fits both portrait phones and wide screens
       const words = FINAL_TEXT.split(" ");
       const mid = Math.ceil(words.length / 2);
       const line1 = words.slice(0, mid).join(" ");
@@ -750,6 +831,11 @@
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
+      if (textMorphed && !nextBtnShown && elapsedSec - textMorphTimeSec > 2.2) {
+        nextBtnShown = true;
+        afterWordsBtn.classList.add("visible");
+      }
+
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
       const rotY = elapsedSec * (blasted ? 0.35 : 1.05);
@@ -784,7 +870,6 @@
           sphereHint.classList.add("hidden");
         }
       } else if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
-        // After the flower bouquet has formed, touching the flowers morphs the particles into the glowing words
         textMorphed = true;
         textMorphTimeSec = elapsedSec;
       }
