@@ -6,7 +6,7 @@
   <title>For You</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Indie+Flower&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Indie+Flower&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -205,29 +205,6 @@
       0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
       50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
     }
-
-    #final-caption {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 92%;
-      max-width: 620px;
-      z-index: 15;
-      text-align: center;
-      font-family: 'Caveat', cursive;
-      font-size: clamp(23px, 5.8vw, 32px);
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      color: #f6dca8;
-      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95), 0 0 20px rgba(244, 213, 166, 0.35);
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 1.4s ease;
-    }
-    #final-caption.visible {
-      opacity: 1;
-    }
   </style>
 </head>
 <body>
@@ -263,12 +240,12 @@
   </div>
 
   <div id="sphere-hint" class="hidden">Touch me</div>
-  <div id="final-caption">I will love you until these flowers destroy</div>
 
   <canvas id="c"></canvas>
 
   <script>
     const IMAGE_SRC = "black.png";
+    const FINAL_TEXT = "I will love you until these flowers destroy";
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -278,7 +255,6 @@
     const touchPage = document.getElementById("touch-page");
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
     const sphereHint = document.getElementById("sphere-hint");
-    const finalCaption = document.getElementById("final-caption");
 
     let started = false;
     let ready = false;
@@ -286,8 +262,9 @@
     let pointer = { x: -9999, y: -9999, active: false };
     let blasted = false;
     let blastTimeSec = -1;
+    let textMorphed = false;
+    let textMorphTimeSec = -1;
     let hintShown = false;
-    let captionShown = false;
     let startTimeMs = 0;
 
     openImageBtn.addEventListener("click", () => {
@@ -302,6 +279,7 @@
       attribute vec2 aStart;
       attribute vec3 aSphere;
       attribute vec2 aTarget;
+      attribute vec2 aTextTarget;
       attribute vec3 aColor;
       attribute float aDust;
       attribute float aSeed;
@@ -311,6 +289,7 @@
       uniform float uTime;
       uniform float uGatherEnd;
       uniform float uBlastTime;
+      uniform float uTextMorphTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -384,15 +363,50 @@
           float blastReach = max(uRes.x, uRes.y) * (0.42 + 0.68 * aSeed);
           vec2 blastedPos = spherePos + blastDir * (blastReach * slowStartFastBlast * (1.0 - smoothM));
 
-          pos = mix(blastedPos, aTarget, smoothM);
+          vec2 flowerPos = mix(blastedPos, aTarget, smoothM);
 
           float swirlStrength = sin(mProg * 3.14159) * 20.0 * (0.35 + 0.65 * aSeed);
           vec2 tangent = vec2(-blastDir.y, blastDir.x);
-          pos += tangent * swirlStrength * 0.3;
+          flowerPos += tangent * swirlStrength * 0.3;
 
           if (aDust > 0.5) {
             float floatAngle = uTime * 1.1 + aSeed * 62.83;
-            pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
+            flowerPos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
+          }
+
+          float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
+          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.97 + 0.14 * sin(uTime * 1.8 + aSeed * 62.83));
+          float arrangedBoost = mix(1.0, 1.25, smoothM);
+          vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
+          float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
+
+          // Phase 3: When she touches the flowers again, particles morph into the glowing words
+          if (uTextMorphTime >= 0.0) {
+            float sinceText = max(0.0, uTime - uTextMorphTime);
+            float tDelay = aSeed * 0.35;
+            float tProg = clamp((sinceText - tDelay) / 1.55, 0.0, 1.0);
+            float smoothT = tProg * tProg * (3.0 - 2.0 * tProg);
+
+            // Brief outward shimmer before snapping cleanly into each letter
+            float arcLift = sin(smoothT * 3.14159) * 28.0 * (0.3 + 0.7 * aSeed);
+            vec2 textDir = normalize(aTextTarget - flowerPos + vec2(0.0001));
+            vec2 perp = vec2(-textDir.y, textDir.x);
+            pos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
+
+            // Gentle breathing glow across the formed text
+            float pulseWave = 0.85 + 0.35 * sin(uTime * 3.2 - aTextTarget.x * 0.008 + aSeed * 6.28);
+            vec3 warmGold = vec3(1.0, 0.84, 0.52);
+            vec3 roseGold = vec3(1.0, 0.68, 0.78);
+            vec3 glowingTextCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
+
+            vColor = mix(flowerCol, glowingTextCol, smoothT);
+            sizeMult = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
+            vAlpha = mix(flowerAlpha, 1.0, smoothT);
+          } else {
+            pos = flowerPos;
+            vColor = flowerCol;
+            sizeMult = mix(1.0, 1.12, smoothM) + smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.35;
+            vAlpha = flowerAlpha;
           }
 
           if (uPointerActive > 0.5) {
@@ -403,14 +417,6 @@
               pos += normalize(diff) * force * 16.0 * (1.0 - smoothM * 0.4);
             }
           }
-
-          float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
-          float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
-          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.97 + 0.14 * sin(uTime * 1.8 + aSeed * 62.83));
-          float arrangedBoost = mix(1.0, 1.25, smoothM);
-          vColor = richColor * arrangedBoost * twinkle + vec3(surgeGlow * 0.45);
-          sizeMult = mix(1.0, 1.12, smoothM) + surgeGlow * 0.35;
-          vAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
         }
 
         vec2 clip = vec2(
@@ -419,7 +425,7 @@
         );
 
         gl_Position = vec4(clip, 0.0, 1.0);
-        gl_PointSize = clamp(aSize * sizeMult, 1.5, 5.8);
+        gl_PointSize = clamp(aSize * sizeMult, 1.5, 6.4);
       }
     `;
 
@@ -432,8 +438,10 @@
         vec2 coord = gl_PointCoord - vec2(0.5);
         float d = length(coord) * 2.0;
         if (d > 1.0) discard;
-        float grain = smoothstep(1.0, 0.2, d);
-        gl_FragColor = vec4(vColor * (0.95 + 0.25 * grain), clamp(vAlpha * grain, 0.0, 1.0));
+        // Soft luminous halo core so glowing words radiate light
+        float core = smoothstep(1.0, 0.12, d);
+        float halo = pow(max(0.0, 1.0 - d), 1.6) * 0.45;
+        gl_FragColor = vec4(vColor * (0.95 + 0.35 * core + halo), clamp(vAlpha * (core + halo * 0.5), 0.0, 1.0));
       }
     `;
 
@@ -454,6 +462,7 @@
       aStart: gl.getAttribLocation(prog, "aStart"),
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
+      aTextTarget: gl.getAttribLocation(prog, "aTextTarget"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
@@ -462,6 +471,7 @@
       uTime: gl.getUniformLocation(prog, "uTime"),
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
       uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
+      uTextMorphTime: gl.getUniformLocation(prog, "uTextMorphTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
       uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
@@ -473,6 +483,7 @@
       start: gl.createBuffer(),
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
+      textTarget: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
@@ -484,6 +495,48 @@
       gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    }
+
+    // Sample points along the text "I will love you until these flowers destroy"
+    function sampleTextPoints(w, h) {
+      const tCanvas = document.createElement("canvas");
+      tCanvas.width = Math.max(320, Math.floor(w));
+      tCanvas.height = Math.max(240, Math.floor(h));
+      const ctx = tCanvas.getContext("2d");
+
+      const fontSize = Math.min(46, Math.max(24, Math.floor(w * 0.068)));
+      ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      // Wrap cleanly into two balanced lines so it fits both portrait phones and wide screens
+      const words = FINAL_TEXT.split(" ");
+      const mid = Math.ceil(words.length / 2);
+      const line1 = words.slice(0, mid).join(" ");
+      const line2 = words.slice(mid).join(" ");
+
+      const centerY = h * 0.5;
+      const lineGap = fontSize * 1.32;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(line1, w * 0.5, centerY - lineGap * 0.5);
+      ctx.fillText(line2, w * 0.5, centerY + lineGap * 0.5);
+
+      const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
+      const coords = [];
+      const step = 2;
+      for (let y = 0; y < tCanvas.height; y += step) {
+        for (let x = 0; x < tCanvas.width; x += step) {
+          const alpha = data[(y * tCanvas.width + x) * 4 + 3];
+          if (alpha > 110) {
+            coords.push({
+              x: x + (Math.random() - 0.5) * 1.4,
+              y: y + (Math.random() - 0.5) * 1.4
+            });
+          }
+        }
+      }
+      return coords;
     }
 
     const img = new Image();
@@ -507,12 +560,12 @@
 
       let drawW = w * 0.92;
       let drawH = drawW / imgAspect;
-      if (drawH > h * 0.82) {
-        drawH = h * 0.82;
+      if (drawH > h * 0.85) {
+        drawH = h * 0.85;
         drawW = drawH * imgAspect;
       }
       const startX = (w - drawW) / 2;
-      const startY = (h - drawH) / 2 - Math.min(20, h * 0.025);
+      const startY = (h - drawH) / 2;
 
       const sampleW = Math.min(200, Math.max(130, Math.round(drawW / 2.1)));
       const stepPx = drawW / sampleW;
@@ -609,9 +662,13 @@
       const count = selected.length;
       dotCount = count;
 
+      const textCoords = sampleTextPoints(w, h);
+      const tLen = Math.max(1, textCoords.length);
+
       const startArr = new Float32Array(count * 2);
       const sphereArr = new Float32Array(count * 3);
       const targetArr = new Float32Array(count * 2);
+      const textTargetArr = new Float32Array(count * 2);
       const colorArr = new Float32Array(count * 3);
       const dustArr = new Float32Array(count);
       const seedArr = new Float32Array(count);
@@ -621,9 +678,13 @@
 
       for (let i = 0; i < count; i++) {
         const p = selected[i];
+        const tc = textCoords[i % tLen];
 
         targetArr[i * 2] = p.x * dpr;
         targetArr[i * 2 + 1] = p.y * dpr;
+
+        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.5) * dpr;
+        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.5) * dpr;
 
         const side = i % 4;
         let sx, sy;
@@ -661,6 +722,7 @@
       uploadAttr(bufs.start, locs.aStart, 2, startArr);
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
+      uploadAttr(bufs.textTarget, locs.aTextTarget, 2, textTargetArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
@@ -688,11 +750,6 @@
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
-      if (blasted && !captionShown && elapsedSec - blastTimeSec > 2.4) {
-        captionShown = true;
-        finalCaption.classList.add("visible");
-      }
-
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
       const rotY = elapsedSec * (blasted ? 0.35 : 1.05);
@@ -702,6 +759,7 @@
       gl.uniform1f(locs.uTime, elapsedSec);
       gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
       gl.uniform1f(locs.uBlastTime, blastTimeSec);
+      gl.uniform1f(locs.uTextMorphTime, textMorphTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
@@ -713,18 +771,22 @@
       requestAnimationFrame(render);
     }
 
-    function triggerSphereBlast(e) {
-      if (!started || blasted) return;
-      const cx = window.innerWidth * 0.5;
-      const cy = window.innerHeight * 0.5;
-      const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
-      const dx = e.clientX - cx;
-      const dy = e.clientY - cy;
-      if (Math.hypot(dx, dy) <= hitRadius) {
-        blasted = true;
-        blastTimeSec = elapsedSec;
-        sphereHint.classList.remove("visible");
-        sphereHint.classList.add("hidden");
+    function handleCanvasTouch(e) {
+      if (!started) return;
+      if (!blasted) {
+        const cx = window.innerWidth * 0.5;
+        const cy = window.innerHeight * 0.5;
+        const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
+        if (Math.hypot(e.clientX - cx, e.clientY - cy) <= hitRadius) {
+          blasted = true;
+          blastTimeSec = elapsedSec;
+          sphereHint.classList.remove("visible");
+          sphereHint.classList.add("hidden");
+        }
+      } else if (!textMorphed && elapsedSec - blastTimeSec > 1.8) {
+        // After the flower bouquet has formed, touching the flowers morphs the particles into the glowing words
+        textMorphed = true;
+        textMorphTimeSec = elapsedSec;
       }
     }
 
@@ -749,7 +811,7 @@
     window.addEventListener("pointerdown", (e) => {
       if (!started) return;
       updatePointer(e);
-      triggerSphereBlast(e);
+      handleCanvasTouch(e);
     });
     window.addEventListener("pointermove", (e) => {
       if (started) updatePointer(e);
