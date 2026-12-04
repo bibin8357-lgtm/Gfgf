@@ -245,7 +245,8 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    const SUB_LINE = "Archanamadhu";
+    const VOW_LINE = "I will love you until these flowers destroy";
+    const NAME_LINE = "Archanamadhu";
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -394,7 +395,6 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
-          // Slow full-screen blow before settling into the "I 🩶 U" + "Archanamadhu" arrangement
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float blowDur = 1.65;
@@ -421,7 +421,7 @@
             vec3 targetTextCol = aIsHeart > 0.5 ? heartSilver : warmGold;
 
             vColor = mix(flowerCol, targetTextCol, smoothF);
-            sizeMult = mix(mix(1.0, 1.12, smoothM), (aIsHeart > 0.5 ? 1.52 : 1.24) * glowPulse, smoothF);
+            sizeMult = mix(mix(1.0, 1.12, smoothM), (aIsHeart > 0.5 ? 1.52 : 1.18) * glowPulse, smoothF);
             vAlpha = mix(flowerAlpha, 1.0, smoothF);
           } else {
             pos = flowerPos;
@@ -519,17 +519,35 @@
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     }
 
-    function sampleHeartAndLinePoints(w, h) {
+    function wrapCanvasLines(ctx, text, maxWidth) {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width <= maxWidth || !current) {
+          current = test;
+        } else {
+          lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    // Sample "I 🩶 U", "Archanamadhu", and "I will love you until these flowers destroy" together
+    function sampleFullArrangementPoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
       const cx = w * 0.5;
-      const heartY = h * 0.44;
-      const letterSize = Math.min(112, Math.max(64, Math.floor(w * 0.18)));
+      const heartY = h * 0.34;
+      const letterSize = Math.min(104, Math.max(60, Math.floor(w * 0.165)));
       const heartRadius = letterSize * 0.72;
-      const spacing = letterSize * 1.14;
+      const spacing = letterSize * 1.12;
 
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
@@ -567,12 +585,22 @@
       ctx.closePath();
       ctx.fill();
 
-      const lineFontSize = Math.min(54, Math.max(32, Math.floor(w * 0.085)));
-      ctx.font = `700 ${lineFontSize}px 'Caveat', cursive`;
-      const subY = heartY + heartRadius * 1.25 + lineFontSize * 0.92;
+      const nameFontSize = Math.min(50, Math.max(30, Math.floor(w * 0.078)));
+      ctx.font = `700 ${nameFontSize}px 'Caveat', cursive`;
+      const nameY = heartY + heartRadius * 1.25 + nameFontSize * 0.85;
+      ctx.fillStyle = "rgb(255, 0, 0)";
+      ctx.fillText(NAME_LINE, cx, nameY);
+
+      const vowFontSize = Math.min(38, Math.max(23, Math.floor(w * 0.058)));
+      ctx.font = `700 ${vowFontSize}px 'Caveat', cursive`;
+      const vowLines = wrapCanvasLines(ctx, VOW_LINE, w * 0.88);
+      const vowGap = vowFontSize * 1.25;
+      const vowStartY = nameY + nameFontSize * 0.95;
 
       ctx.fillStyle = "rgb(255, 0, 0)";
-      ctx.fillText(SUB_LINE, cx, subY);
+      vowLines.forEach((line, idx) => {
+        ctx.fillText(line, cx, vowStartY + idx * vowGap);
+      });
 
       const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
       const coords = [];
@@ -717,7 +745,7 @@
       const count = selected.length;
       dotCount = count;
 
-      const textCoords = sampleHeartAndLinePoints(w, h);
+      const textCoords = sampleFullArrangementPoints(w, h);
       const tLen = Math.max(1, textCoords.length);
 
       const startArr = new Float32Array(count * 2);
