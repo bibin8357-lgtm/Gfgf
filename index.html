@@ -208,17 +208,18 @@
 
     #after-words-btn {
       position: fixed;
-      bottom: 28px;
-      right: 26px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
       z-index: 16;
-      width: 52px;
-      height: 52px;
+      width: 58px;
+      height: 58px;
       border-radius: 50%;
-      border: 1.5px solid rgba(244, 213, 166, 0.85);
-      background: rgba(244, 213, 166, 0.16);
+      border: 1.5px solid rgba(244, 213, 166, 0.9);
+      background: rgba(14, 18, 20, 0.78);
       color: #fff6e6;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 22px;
+      font-size: 24px;
       line-height: 1;
       display: inline-flex;
       align-items: center;
@@ -226,50 +227,17 @@
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.7s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+      box-shadow: 0 0 24px rgba(244, 213, 166, 0.3);
+      transition: opacity 0.65s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
     }
     #after-words-btn.visible {
       opacity: 1;
       pointer-events: auto;
     }
     #after-words-btn:hover, #after-words-btn:active {
-      background: rgba(244, 213, 166, 0.3);
-      box-shadow: 0 0 22px rgba(244, 213, 166, 0.42);
-      transform: scale(1.06);
-    }
-
-    #final-note-page {
-      z-index: 25;
-      overflow-y: auto;
-      padding: 32px 20px 44px;
-    }
-    .note-box {
-      width: 100%;
-      max-width: 540px;
-      margin: auto;
-      background: rgba(255, 248, 236, 0.04);
-      border: 1px solid rgba(244, 213, 166, 0.28);
-      border-radius: 20px;
-      padding: 30px 24px 28px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), inset 0 0 28px rgba(244, 213, 166, 0.05);
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-    .note-text {
-      font-family: 'Caveat', cursive;
-      font-size: clamp(24px, 6.2vw, 31px);
-      font-weight: 500;
-      line-height: 1.5;
-      color: #f6ece0;
-      letter-spacing: 0.01em;
-    }
-    .note-recipient {
-      font-family: 'Indie Flower', cursive;
-      font-size: clamp(20px, 5vw, 25px);
-      color: #f6dca8;
-      margin-top: 4px;
+      background: rgba(244, 213, 166, 0.28);
+      box-shadow: 0 0 28px rgba(244, 213, 166, 0.5);
+      transform: translate(-50%, -50%) scale(1.08);
     }
   </style>
 </head>
@@ -306,23 +274,14 @@
   </div>
 
   <div id="sphere-hint" class="hidden">Touch me</div>
-  <button id="after-words-btn" type="button" aria-label="Next page">&rarr;</button>
-
-  <!-- Extra Text Page -->
-  <div id="final-note-page" class="screen hidden">
-    <div class="note-box">
-      <p class="note-text">
-        Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu
-      </p>
-      <div class="note-recipient">Miss Archanamadhuu</div>
-    </div>
-  </div>
+  <button id="after-words-btn" type="button" aria-label="Next paragraph">&rarr;</button>
 
   <canvas id="c"></canvas>
 
   <script>
     const IMAGE_SRC = "black.png";
-    const FINAL_TEXT = "I will love you until these flowers destroy";
+    const FIRST_WORDS = "I will love you until these flowers destroy";
+    const SECOND_PARAGRAPH = "Ninak ee flowers destory cheyann pattuvegil ni cheyy appo njn ninne love cheyunne nirtham … ithu destory cheyannell njn thanne vicharikanam so that means you can’t stop me from loving youu — Miss Archanamadhuu";
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -333,7 +292,6 @@
     const continueArrowBtn = document.getElementById("continue-arrow-btn");
     const sphereHint = document.getElementById("sphere-hint");
     const afterWordsBtn = document.getElementById("after-words-btn");
-    const finalNotePage = document.getElementById("final-note-page");
 
     let started = false;
     let ready = false;
@@ -343,6 +301,8 @@
     let blastTimeSec = -1;
     let textMorphed = false;
     let textMorphTimeSec = -1;
+    let paraMorphed = false;
+    let paraMorphTimeSec = -1;
     let hintShown = false;
     let nextBtnShown = false;
     let startTimeMs = 0;
@@ -357,9 +317,11 @@
 
     afterWordsBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      afterWordsBtn.classList.remove("visible");
-      finalNotePage.classList.remove("hidden");
-      requestAnimationFrame(() => finalNotePage.classList.remove("fade-out"));
+      if (!paraMorphed) {
+        paraMorphed = true;
+        paraMorphTimeSec = elapsedSec;
+        afterWordsBtn.classList.remove("visible");
+      }
     });
 
     const vsSource = `
@@ -367,6 +329,7 @@
       attribute vec3 aSphere;
       attribute vec2 aTarget;
       attribute vec2 aTextTarget;
+      attribute vec2 aParaTarget;
       attribute vec3 aColor;
       attribute float aDust;
       attribute float aSeed;
@@ -377,6 +340,7 @@
       uniform float uGatherEnd;
       uniform float uBlastTime;
       uniform float uTextMorphTime;
+      uniform float uParaMorphTime;
       uniform float uRotY;
       uniform float uTiltX;
       uniform float uSphereRadius;
@@ -467,6 +431,11 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
+          float pulseWave = 0.85 + 0.35 * sin(uTime * 3.2 - aTextTarget.x * 0.008 + aSeed * 6.28);
+          vec3 warmGold = vec3(1.0, 0.84, 0.52);
+          vec3 roseGold = vec3(1.0, 0.68, 0.78);
+          vec3 glowingWordsCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
+
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float tDelay = aSeed * 0.35;
@@ -476,16 +445,36 @@
             float arcLift = sin(smoothT * 3.14159) * 28.0 * (0.3 + 0.7 * aSeed);
             vec2 textDir = normalize(aTextTarget - flowerPos + vec2(0.0001));
             vec2 perp = vec2(-textDir.y, textDir.x);
-            pos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
+            vec2 wordsPos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
 
-            float pulseWave = 0.85 + 0.35 * sin(uTime * 3.2 - aTextTarget.x * 0.008 + aSeed * 6.28);
-            vec3 warmGold = vec3(1.0, 0.84, 0.52);
-            vec3 roseGold = vec3(1.0, 0.68, 0.78);
-            vec3 glowingTextCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
+            vec3 curCol = mix(flowerCol, glowingWordsCol, smoothT);
+            float curSize = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
+            float curAlpha = mix(flowerAlpha, 1.0, smoothT);
 
-            vColor = mix(flowerCol, glowingTextCol, smoothT);
-            sizeMult = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
-            vAlpha = mix(flowerAlpha, 1.0, smoothT);
+            // Phase 4: Morph from the glowing words into the next paragraph
+            if (uParaMorphTime >= 0.0) {
+              float sincePara = max(0.0, uTime - uParaMorphTime);
+              float pDelay = aSeed * 0.4;
+              float pProg = clamp((sincePara - pDelay) / 1.85, 0.0, 1.0);
+              float smoothP = pProg * pProg * (3.0 - 2.0 * pProg);
+
+              float paraArc = sin(smoothP * 3.14159) * 34.0 * (0.35 + 0.65 * aSeed);
+              vec2 paraDir = normalize(aParaTarget - wordsPos + vec2(0.0001));
+              vec2 paraPerp = vec2(-paraDir.y, paraDir.x);
+              pos = mix(wordsPos, aParaTarget, smoothP) + paraPerp * paraArc * 0.25;
+
+              float paraPulse = 0.88 + 0.26 * sin(uTime * 2.4 - aParaTarget.y * 0.006 + aSeed * 6.28);
+              vec3 paraGold = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.76, 0.68), fract(aSeed * 5.37) * 0.4) * (1.28 * paraPulse);
+
+              vColor = mix(curCol, paraGold, smoothP);
+              sizeMult = mix(curSize, 1.16 * paraPulse, smoothP);
+              vAlpha = mix(curAlpha, 0.98, smoothP);
+            } else {
+              pos = wordsPos;
+              vColor = curCol;
+              sizeMult = curSize;
+              vAlpha = curAlpha;
+            }
           } else {
             pos = flowerPos;
             vColor = flowerCol;
@@ -546,6 +535,7 @@
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
       aTextTarget: gl.getAttribLocation(prog, "aTextTarget"),
+      aParaTarget: gl.getAttribLocation(prog, "aParaTarget"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
@@ -555,6 +545,7 @@
       uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
       uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
       uTextMorphTime: gl.getUniformLocation(prog, "uTextMorphTime"),
+      uParaMorphTime: gl.getUniformLocation(prog, "uParaMorphTime"),
       uRotY: gl.getUniformLocation(prog, "uRotY"),
       uTiltX: gl.getUniformLocation(prog, "uTiltX"),
       uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
@@ -567,6 +558,7 @@
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
       textTarget: gl.createBuffer(),
+      paraTarget: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
@@ -580,39 +572,60 @@
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     }
 
-    function sampleTextPoints(w, h) {
+    function wrapCanvasLines(ctx, text, maxWidth) {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width <= maxWidth || !current) {
+          current = test;
+        } else {
+          lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function sampleWordsPoints(w, h, text, maxLines, sizeRatio, minPx, maxPx, step) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
-      const fontSize = Math.min(46, Math.max(24, Math.floor(w * 0.068)));
+      let fontSize = Math.min(maxPx, Math.max(minPx, Math.floor(w * sizeRatio)));
       ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      const words = FINAL_TEXT.split(" ");
-      const mid = Math.ceil(words.length / 2);
-      const line1 = words.slice(0, mid).join(" ");
-      const line2 = words.slice(mid).join(" ");
+      const maxWidth = w * 0.88;
+      let lines = wrapCanvasLines(ctx, text, maxWidth);
+      while (lines.length > maxLines && fontSize > 16) {
+        fontSize -= 2;
+        ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
+        lines = wrapCanvasLines(ctx, text, maxWidth);
+      }
 
-      const centerY = h * 0.5;
-      const lineGap = fontSize * 1.32;
+      const lineGap = fontSize * 1.28;
+      const totalHeight = (lines.length - 1) * lineGap;
+      const startY = h * 0.5 - totalHeight * 0.5;
 
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(line1, w * 0.5, centerY - lineGap * 0.5);
-      ctx.fillText(line2, w * 0.5, centerY + lineGap * 0.5);
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, w * 0.5, startY + idx * lineGap);
+      });
 
       const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
       const coords = [];
-      const step = 2;
       for (let y = 0; y < tCanvas.height; y += step) {
         for (let x = 0; x < tCanvas.width; x += step) {
           const alpha = data[(y * tCanvas.width + x) * 4 + 3];
           if (alpha > 110) {
             coords.push({
-              x: x + (Math.random() - 0.5) * 1.4,
-              y: y + (Math.random() - 0.5) * 1.4
+              x: x + (Math.random() - 0.5) * 1.3,
+              y: y + (Math.random() - 0.5) * 1.3
             });
           }
         }
@@ -743,13 +756,17 @@
       const count = selected.length;
       dotCount = count;
 
-      const textCoords = sampleTextPoints(w, h);
+      const textCoords = sampleWordsPoints(w, h, FIRST_WORDS, 2, 0.068, 24, 46, 2);
       const tLen = Math.max(1, textCoords.length);
+
+      const paraCoords = sampleWordsPoints(w, h, SECOND_PARAGRAPH, 8, 0.056, 20, 32, 2);
+      const pLen = Math.max(1, paraCoords.length);
 
       const startArr = new Float32Array(count * 2);
       const sphereArr = new Float32Array(count * 3);
       const targetArr = new Float32Array(count * 2);
       const textTargetArr = new Float32Array(count * 2);
+      const paraTargetArr = new Float32Array(count * 2);
       const colorArr = new Float32Array(count * 3);
       const dustArr = new Float32Array(count);
       const seedArr = new Float32Array(count);
@@ -760,12 +777,16 @@
       for (let i = 0; i < count; i++) {
         const p = selected[i];
         const tc = textCoords[i % tLen];
+        const pc = paraCoords[i % pLen];
 
         targetArr[i * 2] = p.x * dpr;
         targetArr[i * 2 + 1] = p.y * dpr;
 
         textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.5) * dpr;
         textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.5) * dpr;
+
+        paraTargetArr[i * 2] = (pc.x + (Math.random() - 0.5) * 1.2) * dpr;
+        paraTargetArr[i * 2 + 1] = (pc.y + (Math.random() - 0.5) * 1.2) * dpr;
 
         const side = i % 4;
         let sx, sy;
@@ -804,6 +825,7 @@
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
       uploadAttr(bufs.textTarget, locs.aTextTarget, 2, textTargetArr);
+      uploadAttr(bufs.paraTarget, locs.aParaTarget, 2, paraTargetArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
@@ -831,7 +853,7 @@
         requestAnimationFrame(() => sphereHint.classList.add("visible"));
       }
 
-      if (textMorphed && !nextBtnShown && elapsedSec - textMorphTimeSec > 2.2) {
+      if (textMorphed && !paraMorphed && !nextBtnShown && elapsedSec - textMorphTimeSec > 2.0) {
         nextBtnShown = true;
         afterWordsBtn.classList.add("visible");
       }
@@ -846,6 +868,7 @@
       gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
       gl.uniform1f(locs.uBlastTime, blastTimeSec);
       gl.uniform1f(locs.uTextMorphTime, textMorphTimeSec);
+      gl.uniform1f(locs.uParaMorphTime, paraMorphTimeSec);
       gl.uniform1f(locs.uRotY, rotY);
       gl.uniform1f(locs.uTiltX, tiltX);
       gl.uniform1f(locs.uSphereRadius, sphereRadius);
