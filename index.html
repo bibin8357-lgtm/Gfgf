@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>For You</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Indie+Flower&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #000000;
+      font-family: 'Caveat', cursive;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #0e1214 0%, #000000 100%);
+      color: #eef4f6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 14px;
+      transition: opacity 0.55s ease;
+    }
+    .screen.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .screen.hidden {
+      display: none;
+    }
+
+    #open-page { z-index: 30; }
+    .greet-main {
+      font-family: 'Caveat', cursive;
+      font-size: clamp(32px, 7.5vw, 44px);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #f4d5a6;
+      text-shadow: 0 0 18px rgba(244, 213, 166, 0.35);
+      animation: fadeUp 0.65s ease forwards;
+    }
+    .greet-sub {
+      font-family: 'Indie Flower', cursive;
+      font-size: clamp(20px, 5vw, 28px);
+      font-weight: 400;
+      color: #e4e8ec;
+      opacity: 0;
+      animation: fadeUp 0.65s ease 0.25s forwards;
+    }
+    .go-btn {
+      margin-top: 24px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(244, 213, 166, 0.75);
+      background: rgba(244, 213, 166, 0.12);
+      color: #eef4f6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 24px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      animation: fadeUp 0.65s ease 0.5s forwards;
+      transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .go-btn:hover, .go-btn:active {
+      background: rgba(244, 213, 166, 0.26);
+      box-shadow: 0 0 22px rgba(244, 213, 166, 0.4);
+      transform: scale(1.06);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #touch-page {
+      z-index: 20;
+      overflow-y: auto;
+      justify-content: flex-start;
+      padding: 32px 20px 44px;
+    }
+    .letter-card {
+      width: 100%;
+      max-width: 560px;
+      margin: auto;
+      background: rgba(255, 248, 236, 0.04);
+      border: 1px solid rgba(244, 213, 166, 0.25);
+      border-radius: 20px;
+      padding: 28px 24px 26px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), inset 0 0 28px rgba(244, 213, 166, 0.05);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .letter-salutation {
+      font-family: 'Caveat', cursive;
+      font-size: clamp(28px, 6.8vw, 36px);
+      font-weight: 600;
+      color: #f6dca8;
+      line-height: 1.25;
+      text-shadow: 0 0 16px rgba(244, 213, 166, 0.25);
+    }
+    .letter-body {
+      font-family: 'Caveat', cursive;
+      font-size: clamp(21px, 5.4vw, 26px);
+      font-weight: 500;
+      line-height: 1.48;
+      color: #f3ece0;
+      letter-spacing: 0.01em;
+    }
+    .letter-stay {
+      font-weight: 600;
+      color: #f7dfb0;
+      font-size: clamp(22px, 5.6vw, 27px);
+    }
+    .letter-signoff {
+      margin-top: 6px;
+      font-family: 'Indie Flower', cursive;
+      font-size: clamp(18px, 4.5vw, 22px);
+      color: #e6d7be;
+      line-height: 1.4;
+    }
+    .letter-name {
+      font-family: 'Caveat', cursive;
+      font-weight: 600;
+      font-size: clamp(26px, 6.5vw, 34px);
+      color: #f6dca8;
+      display: block;
+      margin-top: 2px;
+    }
+    .arrow-continue-btn {
+      align-self: flex-end;
+      margin-top: 8px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(244, 213, 166, 0.8);
+      background: rgba(244, 213, 166, 0.14);
+      color: #fff6e6;
+      font-family: 'Caveat', cursive;
+      font-size: 23px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .arrow-continue-btn:hover, .arrow-continue-btn:active {
+      background: rgba(244, 213, 166, 0.28);
+      box-shadow: 0 0 20px rgba(244, 213, 166, 0.35);
+      transform: translateX(3px);
+    }
+    .arrow-icon {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    #sphere-hint {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      color: rgba(246, 220, 168, 0.92);
+      font-family: 'Caveat', cursive;
+      font-size: clamp(24px, 6vw, 30px);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-shadow: 0 0 18px rgba(244, 213, 166, 0.4);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+      animation: hintPulse 2s infinite ease-in-out;
+    }
+    #sphere-hint.visible {
+      opacity: 1;
+    }
+    #sphere-hint.hidden {
+      display: none;
+    }
+    @keyframes hintPulse {
+      0%, 100% { transform: translateX(-50%) scale(0.97); opacity: 0.65; }
+      50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Opening Page -->
+  <div id="open-page" class="screen">
+    <div class="greet-main">Heyy Archanamadhuu</div>
+    <div class="greet-sub">How are youu?</div>
+    <button id="open-image-btn" class="go-btn" type="button" aria-label="Continue">&rarr;</button>
+  </div>
+
+  <!-- Letter Screen -->
+  <div id="touch-page" class="screen hidden">
+    <div class="letter-card">
+      <div class="letter-salutation">Hey, Archanamadhuuu</div>
+      <p class="letter-body">
+        You are the best thing that has ever happened to me, and I am truly so grateful to have you in my life. Every moment spent with you is a beautiful memory that I will cherish forever. You make even the most ordinary days feel special, and honestly, life would be so dull and boring without you.
+      </p>
+      <p class="letter-body">
+        I am so thankful for your existence and for all the happiness you bring into my life. All I want is to have you by my side, to make more beautiful memories together, laugh over the silliest things, and enjoy every little moment of life with you.
+      </p>
+      <p class="letter-body letter-stay">
+        So, please stay with me, always.
+      </p>
+      <div class="letter-signoff">
+        With all my love,
+        <span class="letter-name">Your BB</span>
+      </div>
+      <button id="continue-arrow-btn" class="arrow-continue-btn" type="button" aria-label="Show image">
+        <span>Next</span>
+        <span class="arrow-icon">&rarr;</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="sphere-hint" class="hidden">Touch me</div>
+
+  <canvas id="c"></canvas>
+
+  <script>
+    const IMAGE_SRC = "black.png";
+    // Balanced particle count so mobile Safari/Chrome stays locked at 60fps
+    const MAX_DOTS = 55000;
+
+    const canvas = document.getElementById("c");
+    const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
+    const openPage = document.getElementById("open-page");
+    const openImageBtn = document.getElementById("open-image-btn");
+    const touchPage = document.getElementById("touch-page");
+    const continueArrowBtn = document.getElementById("continue-arrow-btn");
+    const sphereHint = document.getElementById("sphere-hint");
+
+    let started = false;
+    let ready = false;
+    let dotCount = 0;
+    let pointer = { x: -9999, y: -9999, active: false };
+    let blasted = false;
+    let blastTimeSec = -1;
+    let hintShown = false;
+    let startTimeMs = 0;
+
+    openImageBtn.addEventListener("click", () => {
+      openPage.classList.add("fade-out");
+      setTimeout(() => {
+        openPage.classList.add("hidden");
+        touchPage.classList.remove("hidden");
+      }, 450);
+    });
+
+    const vsSource = `
+      attribute vec2 aStart;
+      attribute vec3 aSphere;
+      attribute vec2 aTarget;
+      attribute vec3 aColor;
+      attribute float aDust;
+      attribute float aSeed;
+      attribute float aSize;
+
+      uniform vec2 uRes;
+      uniform float uTime;       // elapsed time in real seconds
+      uniform float uGatherEnd;  // real seconds to gather into sphere
+      uniform float uBlastTime;  // real second when sphere was touched
+      uniform float uRotY;
+      uniform float uTiltX;
+      uniform float uSphereRadius;
+      uniform vec2 uPointer;
+      uniform float uPointerActive;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        float gatherDelay = aSeed * 0.45;
+
+        float cy = cos(uRotY), sy = sin(uRotY);
+        float cx = cos(uTiltX), sx = sin(uTiltX);
+
+        vec3 sp = aSphere * uSphereRadius;
+        float x1 = sp.x * cy - sp.z * sy;
+        float z1 = sp.x * sy + sp.z * cy;
+        float y2 = sp.y * cx - z1 * sx;
+        float z2 = sp.y * sx + z1 * cx;
+
+        float fov = 980.0;
+        float persp = fov / max(220.0, fov + z2);
+        vec2 spherePos = vec2(uRes.x * 0.5 + x1 * persp, uRes.y * 0.5 + y2 * persp);
+
+        float frontLight = clamp((-z2 / max(1.0, uSphereRadius)) * 0.5 + 0.5, 0.0, 1.0);
+        float radialDist = length(vec2(x1, y2)) / max(1.0, uSphereRadius);
+        float rimGlow = pow(clamp(radialDist, 0.0, 1.0), 3.0) * 0.45;
+
+        float maxCh = max(aColor.r, max(aColor.g, aColor.b));
+        vec3 vividColor = maxCh < 0.25
+          ? mix(aColor * 2.2 + vec3(0.14, 0.11, 0.09), aColor * 1.6, maxCh / 0.25)
+          : aColor * 1.22;
+
+        vec2 pos;
+        float sizeMult = 1.0;
+
+        // Phase 1: Crisp 1.2s gather into 3D rotating sphere
+        if (uBlastTime < 0.0) {
+          float gProg = clamp((uTime - gatherDelay) / max(0.05, uGatherEnd - gatherDelay), 0.0, 1.0);
+          float smoothG = gProg * gProg * (3.0 - 2.0 * gProg);
+          pos = mix(aStart, spherePos, smoothG);
+          sizeMult = mix(0.85, clamp(persp * (0.78 + frontLight * 0.42), 0.55, 1.35), smoothG);
+
+          float sphereGlow = 0.45 + frontLight * 1.05 + rimGlow;
+          vColor = vividColor * sphereGlow;
+          vAlpha = uTime < gatherDelay ? 0.0 : (0.32 + frontLight * 0.68);
+        } else {
+          // Phase 2: Real-time slow start -> fast outward blast (0.85s) -> smooth form into image (2.4s)
+          float sinceBlast = max(0.0, uTime - uBlastTime);
+          float blastDuration = 0.85;
+          float settleStart = 0.55;
+          float settleDuration = 2.35 + aSeed * 0.55;
+
+          float bProg = clamp(sinceBlast / blastDuration, 0.0, 1.0);
+          // Starts gently (first ~0.3s), then surges fast outward
+          float slowStartFastBlast = bProg < 0.35
+            ? (pow(bProg / 0.35, 2.4) * 0.18)
+            : (0.18 + (1.0 - pow(1.0 - (bProg - 0.35) / 0.65, 1.8)) * 0.82);
+
+          float mProg = clamp((sinceBlast - settleStart) / settleDuration, 0.0, 1.0);
+          float smoothM = mProg * mProg * (3.0 - 2.0 * mProg);
+
+          vec2 center = uRes * 0.5;
+          vec3 rotNormal = normalize(vec3(x1, y2, z2));
+          vec2 radial2D = length(spherePos - center) > 0.001
+            ? normalize(spherePos - center)
+            : vec2(cos(aSeed * 62.83), sin(aSeed * 62.83));
+          vec2 blastDir = normalize(mix(radial2D, rotNormal.xy, 0.65) + vec2(cos(aSeed * 125.66), sin(aSeed * 125.66)) * 0.3);
+
+          float blastReach = max(uRes.x, uRes.y) * (0.42 + 0.68 * aSeed);
+          vec2 blastedPos = spherePos + blastDir * (blastReach * slowStartFastBlast * (1.0 - smoothM));
+
+          pos = mix(blastedPos, aTarget, smoothM);
+
+          float swirlStrength = sin(mProg * 3.14159) * 20.0 * (0.35 + 0.65 * aSeed);
+          vec2 tangent = vec2(-blastDir.y, blastDir.x);
+          pos += tangent * swirlStrength * 0.3;
+
+          if (aDust > 0.5) {
+            float floatAngle = uTime * 1.1 + aSeed * 62.83;
+            pos += vec2(cos(floatAngle), sin(floatAngle * 1.25)) * (3.5 * smoothM);
+          }
+
+          if (uPointerActive > 0.5) {
+            vec2 diff = pos - uPointer;
+            float dist = length(diff);
+            if (dist < 70.0 && dist > 0.001) {
+              float force = (70.0 - dist) / 70.0;
+              pos += normalize(diff) * force * 16.0 * (1.0 - smoothM * 0.4);
+            }
+          }
+
+          float surgeGlow = smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.85;
+          float starPulse = pow(max(0.0, sin(uTime * 2.2 + aSeed * 94.24)), 4.0);
+          float twinkle = aDust > 0.5 ? (0.85 + 0.5 * starPulse) : (0.96 + 0.1 * sin(uTime * 1.6 + aSeed * 62.83));
+          vColor = aColor * (twinkle * 1.18 + surgeGlow);
+          sizeMult = 1.0 + surgeGlow * 0.4;
+          vAlpha = aDust > 0.5 ? clamp(0.55 + 0.42 * starPulse, 0.0, 0.98) : 0.95;
+        }
+
+        vec2 clip = vec2(
+          (pos.x / uRes.x) * 2.0 - 1.0,
+          1.0 - (pos.y / uRes.y) * 2.0
+        );
+
+        gl_Position = vec4(clip, 0.0, 1.0);
+        gl_PointSize = clamp(aSize * sizeMult, 1.4, 5.6);
+      }
+    `;
+
+    const fsSource = `
+      precision mediump float;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        vec2 coord = gl_PointCoord - vec2(0.5);
+        float d = length(coord) * 2.0;
+        if (d > 1.0) discard;
+        float grain = smoothstep(1.0, 0.25, d);
+        gl_FragColor = vec4(vColor, vAlpha * grain);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const locs = {
+      aStart: gl.getAttribLocation(prog, "aStart"),
+      aSphere: gl.getAttribLocation(prog, "aSphere"),
+      aTarget: gl.getAttribLocation(prog, "aTarget"),
+      aColor: gl.getAttribLocation(prog, "aColor"),
+      aDust: gl.getAttribLocation(prog, "aDust"),
+      aSeed: gl.getAttribLocation(prog, "aSeed"),
+      aSize: gl.getAttribLocation(prog, "aSize"),
+      uRes: gl.getUniformLocation(prog, "uRes"),
+      uTime: gl.getUniformLocation(prog, "uTime"),
+      uGatherEnd: gl.getUniformLocation(prog, "uGatherEnd"),
+      uBlastTime: gl.getUniformLocation(prog, "uBlastTime"),
+      uRotY: gl.getUniformLocation(prog, "uRotY"),
+      uTiltX: gl.getUniformLocation(prog, "uTiltX"),
+      uSphereRadius: gl.getUniformLocation(prog, "uSphereRadius"),
+      uPointer: gl.getUniformLocation(prog, "uPointer"),
+      uPointerActive: gl.getUniformLocation(prog, "uPointerActive")
+    };
+
+    const bufs = {
+      start: gl.createBuffer(),
+      sphere: gl.createBuffer(),
+      target: gl.createBuffer(),
+      color: gl.createBuffer(),
+      dust: gl.createBuffer(),
+      seed: gl.createBuffer(),
+      size: gl.createBuffer()
+    };
+
+    function uploadAttr(buf, loc, size, arr) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    }
+
+    const img = new Image();
+    img.src = IMAGE_SRC;
+    img.onload = buildParticles;
+    img.onerror = () => {
+      continueArrowBtn.querySelector("span").textContent = "Image not found";
+    };
+
+    function buildParticles() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+
+      const natW = img.naturalWidth || img.width;
+      const natH = img.naturalHeight || img.height;
+      const imgAspect = natW / natH;
+
+      let drawW = w * 0.92;
+      let drawH = drawW / imgAspect;
+      if (drawH > h * 0.86) {
+        drawH = h * 0.86;
+        drawW = drawH * imgAspect;
+      }
+      const startX = (w - drawW) / 2;
+      const startY = (h - drawH) / 2;
+
+      const sampleW = Math.min(200, Math.max(130, Math.round(drawW / 2.1)));
+      const stepPx = drawW / sampleW;
+      const sampleH = Math.max(95, Math.round(sampleW / imgAspect));
+
+      const temp = document.createElement("canvas");
+      temp.width = sampleW;
+      temp.height = sampleH;
+      const tctx = temp.getContext("2d");
+      tctx.drawImage(img, 0, 0, natW, natH, 0, 0, sampleW, sampleH);
+      const px = tctx.getImageData(0, 0, sampleW, sampleH).data;
+
+      const lumMap = new Float32Array(sampleW * sampleH);
+      for (let i = 0; i < sampleW * sampleH; i++) {
+        const idx = i * 4;
+        lumMap[i] = (0.2126 * px[idx] + 0.7152 * px[idx + 1] + 0.0722 * px[idx + 2]) / 255;
+      }
+
+      const points = [];
+      for (let y = 0; y < sampleH; y++) {
+        for (let x = 0; x < sampleW; x++) {
+          const i = y * sampleW + x;
+          const idx = i * 4;
+          const r = px[idx] / 255;
+          const g = px[idx + 1] / 255;
+          const b = px[idx + 2] / 255;
+          const lum = lumMap[i];
+
+          let edge = 0;
+          if (x > 0 && x < sampleW - 1 && y > 0 && y < sampleH - 1) {
+            const gx = lumMap[i + 1] - lumMap[i - 1];
+            const gy = lumMap[i + sampleW] - lumMap[i - sampleW];
+            edge = Math.min(1, Math.hypot(gx, gy) * 2.2);
+          }
+
+          if (lum < 0.035 && edge < 0.12) continue;
+
+          const keepProb = lum > 0.45 ? 0.92 : lum > 0.2 ? 0.72 : lum > 0.08 ? 0.48 : 0.35;
+          if (Math.random() > keepProb) continue;
+
+          const jx = (Math.random() - 0.5) * stepPx * 1.15;
+          const jy = (Math.random() - 0.5) * stepPx * 1.15;
+
+          const boost = lum < 0.16 ? 1.55 : 1.14;
+          points.push({
+            x: startX + (x + 0.5) * stepPx + jx,
+            y: startY + (y + 0.5) * stepPx + jy,
+            r: Math.min(1, r * boost + 0.05),
+            g: Math.min(1, g * boost + 0.04),
+            b: Math.min(1, b * boost + 0.02),
+            isDust: 0.0,
+            size: (1.45 + lum * 1.05) * dpr
+          });
+
+          if ((edge > 0.2 || lum > 0.32) && Math.random() < 0.055) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = stepPx * (2.5 + Math.random() * 14.0);
+            const dx = startX + (x + 0.5) * stepPx + Math.cos(ang) * dist;
+            const dy = startY + (y + 0.5) * stepPx + Math.sin(ang) * dist;
+            if (dx >= startX && dx <= startX + drawW && dy >= startY && dy <= startY + drawH) {
+              points.push({
+                x: dx,
+                y: dy,
+                r: 1.0,
+                g: 0.9,
+                b: 0.68,
+                isDust: 1.0,
+                size: (1.35 + Math.random() * 1.15) * dpr
+              });
+            }
+          }
+        }
+      }
+
+      let selected = points;
+      if (points.length > MAX_DOTS) {
+        selected = [];
+        const step = points.length / MAX_DOTS;
+        for (let i = 0; i < MAX_DOTS; i++) {
+          selected.push(points[Math.floor(i * step)]);
+        }
+      }
+
+      const count = selected.length;
+      dotCount = count;
+
+      const startArr = new Float32Array(count * 2);
+      const sphereArr = new Float32Array(count * 3);
+      const targetArr = new Float32Array(count * 2);
+      const colorArr = new Float32Array(count * 3);
+      const dustArr = new Float32Array(count);
+      const seedArr = new Float32Array(count);
+      const sizeArr = new Float32Array(count);
+
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+      for (let i = 0; i < count; i++) {
+        const p = selected[i];
+
+        targetArr[i * 2] = p.x * dpr;
+        targetArr[i * 2 + 1] = p.y * dpr;
+
+        const side = i % 4;
+        let sx, sy;
+        if (side === 0) {
+          sx = Math.random() * w;
+          sy = -20 - Math.random() * 140;
+        } else if (side === 1) {
+          sx = w + 20 + Math.random() * 140;
+          sy = Math.random() * h;
+        } else if (side === 2) {
+          sx = Math.random() * w;
+          sy = h + 20 + Math.random() * 140;
+        } else {
+          sx = -20 - Math.random() * 140;
+          sy = Math.random() * h;
+        }
+        startArr[i * 2] = sx * dpr;
+        startArr[i * 2 + 1] = sy * dpr;
+
+        const syUnit = 1 - (i / Math.max(1, count - 1)) * 2;
+        const rAtY = Math.sqrt(Math.max(0, 1 - syUnit * syUnit));
+        const theta = goldenAngle * i;
+        sphereArr[i * 3] = Math.cos(theta) * rAtY;
+        sphereArr[i * 3 + 1] = syUnit;
+        sphereArr[i * 3 + 2] = Math.sin(theta) * rAtY;
+
+        colorArr[i * 3] = p.r;
+        colorArr[i * 3 + 1] = p.g;
+        colorArr[i * 3 + 2] = p.b;
+        dustArr[i] = p.isDust;
+        seedArr[i] = Math.random();
+        sizeArr[i] = p.size;
+      }
+
+      uploadAttr(bufs.start, locs.aStart, 2, startArr);
+      uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
+      uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
+      uploadAttr(bufs.color, locs.aColor, 3, colorArr);
+      uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
+      uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
+      uploadAttr(bufs.size, locs.aSize, 1, sizeArr);
+
+      ready = true;
+    }
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const GATHER_END_SEC = 1.25;
+    let elapsedSec = 0;
+
+    function render(now) {
+      if (!startTimeMs) startTimeMs = now;
+      elapsedSec = (now - startTimeMs) * 0.001;
+
+      gl.clearColor(0.0, 0.0, 0.0, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      if (!blasted && !hintShown && elapsedSec > GATHER_END_SEC * 0.7) {
+        hintShown = true;
+        sphereHint.classList.remove("hidden");
+        requestAnimationFrame(() => sphereHint.classList.add("visible"));
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const sphereRadius = Math.min(canvas.width, canvas.height) * 0.38;
+      const rotY = elapsedSec * (blasted ? 0.35 : 1.05);
+      const tiltX = 0.34;
+
+      gl.uniform2f(locs.uRes, canvas.width, canvas.height);
+      gl.uniform1f(locs.uTime, elapsedSec);
+      gl.uniform1f(locs.uGatherEnd, GATHER_END_SEC);
+      gl.uniform1f(locs.uBlastTime, blastTimeSec);
+      gl.uniform1f(locs.uRotY, rotY);
+      gl.uniform1f(locs.uTiltX, tiltX);
+      gl.uniform1f(locs.uSphereRadius, sphereRadius);
+      gl.uniform2f(locs.uPointer, pointer.x * dpr, pointer.y * dpr);
+      gl.uniform1f(locs.uPointerActive, pointer.active ? 1.0 : 0.0);
+
+      gl.drawArrays(gl.POINTS, 0, dotCount);
+
+      requestAnimationFrame(render);
+    }
+
+    function triggerSphereBlast(e) {
+      if (!started || blasted) return;
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.5;
+      const hitRadius = Math.min(window.innerWidth, window.innerHeight) * 0.46;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      if (Math.hypot(dx, dy) <= hitRadius) {
+        blasted = true;
+        blastTimeSec = elapsedSec;
+        sphereHint.classList.remove("visible");
+        sphereHint.classList.add("hidden");
+      }
+    }
+
+    function updatePointer(e) {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+    }
+
+    continueArrowBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!started && ready) {
+        started = true;
+        touchPage.classList.add("fade-out");
+        setTimeout(() => {
+          touchPage.classList.add("hidden");
+        }, 450);
+        requestAnimationFrame(render);
+      }
+    });
+
+    window.addEventListener("pointerdown", (e) => {
+      if (!started) return;
+      updatePointer(e);
+      triggerSphereBlast(e);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (started) updatePointer(e);
+    });
+    window.addEventListener("pointerup", () => { pointer.active = false; });
+    window.addEventListener("pointercancel", () => { pointer.active = false; });
+
+    window.addEventListener("resize", () => {
+      if (img.complete && img.naturalWidth) buildParticles();
+    });
+  </script>
+</body>
+</html>
