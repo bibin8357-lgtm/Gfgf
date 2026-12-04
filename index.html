@@ -245,7 +245,7 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    const SUB_LINE = "I will love you until these flowers destroy";
+    const SUB_LINE = "Archanamadhu";
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -394,7 +394,6 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
-          // Touch flowers -> blow outward, then form "I 🩶 U" with the line underneath
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
             float blowDur = 0.55;
@@ -420,7 +419,7 @@
             vec3 targetTextCol = aIsHeart > 0.5 ? heartSilver : warmGold;
 
             vColor = mix(flowerCol, targetTextCol, smoothF);
-            sizeMult = mix(mix(1.0, 1.12, smoothM), (aIsHeart > 0.5 ? 1.52 : 1.18) * glowPulse, smoothF);
+            sizeMult = mix(mix(1.0, 1.12, smoothM), (aIsHeart > 0.5 ? 1.52 : 1.24) * glowPulse, smoothF);
             vAlpha = mix(flowerAlpha, 1.0, smoothF);
           } else {
             pos = flowerPos;
@@ -518,24 +517,6 @@
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     }
 
-    function wrapCanvasLines(ctx, text, maxWidth) {
-      const words = text.split(/\s+/);
-      const lines = [];
-      let current = "";
-      for (const word of words) {
-        const test = current ? `${current} ${word}` : word;
-        if (ctx.measureText(test).width <= maxWidth || !current) {
-          current = test;
-        } else {
-          lines.push(current);
-          current = word;
-        }
-      }
-      if (current) lines.push(current);
-      return lines;
-    }
-
-    // Sample "I 🩶 U" on top with "I will love you until these flowers destroy" right underneath
     function sampleHeartAndLinePoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
@@ -543,10 +524,10 @@
       const ctx = tCanvas.getContext("2d");
 
       const cx = w * 0.5;
-      const heartY = h * 0.42;
-      const letterSize = Math.min(104, Math.max(60, Math.floor(w * 0.165)));
+      const heartY = h * 0.44;
+      const letterSize = Math.min(112, Math.max(64, Math.floor(w * 0.18)));
       const heartRadius = letterSize * 0.72;
-      const spacing = letterSize * 1.12;
+      const spacing = letterSize * 1.14;
 
       ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
@@ -584,17 +565,12 @@
       ctx.closePath();
       ctx.fill();
 
-      // Line underneath "I 🩶 U"
-      const lineFontSize = Math.min(40, Math.max(24, Math.floor(w * 0.062)));
+      const lineFontSize = Math.min(54, Math.max(32, Math.floor(w * 0.085)));
       ctx.font = `700 ${lineFontSize}px 'Caveat', cursive`;
-      const lines = wrapCanvasLines(ctx, SUB_LINE, w * 0.88);
-      const lineGap = lineFontSize * 1.28;
-      const subStartY = heartY + heartRadius * 1.25 + lineFontSize * 0.85;
+      const subY = heartY + heartRadius * 1.25 + lineFontSize * 0.92;
 
       ctx.fillStyle = "rgb(255, 0, 0)";
-      lines.forEach((line, idx) => {
-        ctx.fillText(line, cx, subStartY + idx * lineGap);
-      });
+      ctx.fillText(SUB_LINE, cx, subY);
 
       const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
       const coords = [];
