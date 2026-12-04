@@ -245,7 +245,7 @@
 
   <script>
     const IMAGE_SRC = "black.png";
-    const FINAL_WORDS = "I will love you until these flowers destroy";
+    const SUB_LINE = "I will love you until these flowers destroy";
     const MAX_DOTS = 55000;
 
     const canvas = document.getElementById("c");
@@ -293,6 +293,7 @@
       attribute vec3 aSphere;
       attribute vec2 aTarget;
       attribute vec2 aTextTarget;
+      attribute float aIsHeart;
       attribute vec3 aColor;
       attribute float aDust;
       attribute float aSeed;
@@ -393,25 +394,34 @@
           vec3 flowerCol = richColor * arrangedBoost * twinkle + vec3(smoothstep(0.2, 0.9, bProg) * (1.0 - smoothM) * 0.38);
           float flowerAlpha = aDust > 0.5 ? clamp(0.6 + 0.4 * starPulse, 0.0, 1.0) : 0.98;
 
-          float pulseWave = 0.85 + 0.35 * sin(uTime * 3.2 - aTextTarget.x * 0.008 + aSeed * 6.28);
-          vec3 warmGold = vec3(1.0, 0.84, 0.52);
-          vec3 roseGold = vec3(1.0, 0.68, 0.78);
-          vec3 glowingWordsCol = mix(warmGold, roseGold, fract(aSeed * 7.13) * 0.35) * (1.45 * pulseWave);
-
+          // Touch flowers -> blow outward, then form "I 🩶 U" with the line underneath
           if (uTextMorphTime >= 0.0) {
             float sinceText = max(0.0, uTime - uTextMorphTime);
-            float tDelay = aSeed * 0.35;
-            float tProg = clamp((sinceText - tDelay) / 1.55, 0.0, 1.0);
-            float smoothT = tProg * tProg * (3.0 - 2.0 * tProg);
+            float blowDur = 0.55;
+            float formStart = 0.38;
+            float formDur = 1.65 + aSeed * 0.4;
 
-            float arcLift = sin(smoothT * 3.14159) * 28.0 * (0.3 + 0.7 * aSeed);
-            vec2 textDir = normalize(aTextTarget - flowerPos + vec2(0.0001));
-            vec2 perp = vec2(-textDir.y, textDir.x);
-            pos = mix(flowerPos, aTextTarget, smoothT) + perp * arcLift * 0.25;
+            float blowProg = clamp(sinceText / blowDur, 0.0, 1.0);
+            float blowOut = sin(blowProg * 3.14159) * (max(uRes.x, uRes.y) * 0.24 * (0.4 + 0.6 * aSeed));
 
-            vColor = mix(flowerCol, glowingWordsCol, smoothT);
-            sizeMult = mix(mix(1.0, 1.12, smoothM), 1.38 * pulseWave, smoothT);
-            vAlpha = mix(flowerAlpha, 1.0, smoothT);
+            float formProg = clamp((sinceText - formStart) / formDur, 0.0, 1.0);
+            float smoothF = formProg * formProg * (3.0 - 2.0 * formProg);
+
+            vec2 outDir = normalize(flowerPos - center + vec2(cos(aSeed * 62.83), sin(aSeed * 62.83)) * 12.0);
+            vec2 blownFlowerPos = flowerPos + outDir * blowOut * (1.0 - smoothF);
+
+            float arcSwirl = sin(smoothF * 3.14159) * 22.0 * (0.3 + 0.7 * aSeed);
+            vec2 perp = vec2(-outDir.y, outDir.x);
+            pos = mix(blownFlowerPos, aTextTarget, smoothF) + perp * arcSwirl * 0.25;
+
+            float glowPulse = 0.88 + 0.32 * sin(uTime * 3.0 - aTextTarget.x * 0.008 + aSeed * 6.28);
+            vec3 heartSilver = vec3(0.86, 0.90, 0.96) * (1.48 * glowPulse);
+            vec3 warmGold = mix(vec3(1.0, 0.85, 0.54), vec3(1.0, 0.72, 0.78), fract(aSeed * 7.13) * 0.3) * (1.38 * glowPulse);
+            vec3 targetTextCol = aIsHeart > 0.5 ? heartSilver : warmGold;
+
+            vColor = mix(flowerCol, targetTextCol, smoothF);
+            sizeMult = mix(mix(1.0, 1.12, smoothM), (aIsHeart > 0.5 ? 1.52 : 1.18) * glowPulse, smoothF);
+            vAlpha = mix(flowerAlpha, 1.0, smoothF);
           } else {
             pos = flowerPos;
             vColor = flowerCol;
@@ -472,6 +482,7 @@
       aSphere: gl.getAttribLocation(prog, "aSphere"),
       aTarget: gl.getAttribLocation(prog, "aTarget"),
       aTextTarget: gl.getAttribLocation(prog, "aTextTarget"),
+      aIsHeart: gl.getAttribLocation(prog, "aIsHeart"),
       aColor: gl.getAttribLocation(prog, "aColor"),
       aDust: gl.getAttribLocation(prog, "aDust"),
       aSeed: gl.getAttribLocation(prog, "aSeed"),
@@ -493,6 +504,7 @@
       sphere: gl.createBuffer(),
       target: gl.createBuffer(),
       textTarget: gl.createBuffer(),
+      isHeart: gl.createBuffer(),
       color: gl.createBuffer(),
       dust: gl.createBuffer(),
       seed: gl.createBuffer(),
@@ -523,34 +535,80 @@
       return lines;
     }
 
-    function sampleWordsPoints(w, h, text) {
+    // Sample "I 🩶 U" on top with "I will love you until these flowers destroy" right underneath
+    function sampleHeartAndLinePoints(w, h) {
       const tCanvas = document.createElement("canvas");
       tCanvas.width = Math.max(320, Math.floor(w));
       tCanvas.height = Math.max(240, Math.floor(h));
       const ctx = tCanvas.getContext("2d");
 
-      let fontSize = Math.min(48, Math.max(26, Math.floor(w * 0.07)));
-      ctx.font = `700 ${fontSize}px 'Caveat', cursive`;
+      const cx = w * 0.5;
+      const heartY = h * 0.42;
+      const letterSize = Math.min(104, Math.max(60, Math.floor(w * 0.165)));
+      const heartRadius = letterSize * 0.72;
+      const spacing = letterSize * 1.12;
+
+      ctx.font = `700 ${letterSize}px 'Caveat', cursive`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgb(255, 0, 0)";
+      ctx.fillText("I", cx - spacing, heartY);
+      ctx.fillText("U", cx + spacing, heartY);
 
-      const lines = wrapCanvasLines(ctx, text, w * 0.88);
-      const lineGap = fontSize * 1.3;
-      const startY = h * 0.5 - ((lines.length - 1) * lineGap) * 0.5;
+      ctx.fillStyle = "rgb(0, 255, 0)";
+      ctx.beginPath();
+      const topCurveHeight = heartRadius * 0.36;
+      const hx = cx;
+      const hy = heartY - heartRadius * 0.45;
+      ctx.moveTo(hx, hy + topCurveHeight);
+      ctx.bezierCurveTo(
+        hx, hy,
+        hx - heartRadius, hy,
+        hx - heartRadius, hy + topCurveHeight
+      );
+      ctx.bezierCurveTo(
+        hx - heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
+        hx, hy + (heartRadius + topCurveHeight) * 0.85,
+        hx, hy + heartRadius * 1.18
+      );
+      ctx.bezierCurveTo(
+        hx, hy + (heartRadius + topCurveHeight) * 0.85,
+        hx + heartRadius, hy + (heartRadius + topCurveHeight) * 0.55,
+        hx + heartRadius, hy + topCurveHeight
+      );
+      ctx.bezierCurveTo(
+        hx + heartRadius, hy,
+        hx, hy,
+        hx, hy + topCurveHeight
+      );
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.fillStyle = "#ffffff";
+      // Line underneath "I 🩶 U"
+      const lineFontSize = Math.min(40, Math.max(24, Math.floor(w * 0.062)));
+      ctx.font = `700 ${lineFontSize}px 'Caveat', cursive`;
+      const lines = wrapCanvasLines(ctx, SUB_LINE, w * 0.88);
+      const lineGap = lineFontSize * 1.28;
+      const subStartY = heartY + heartRadius * 1.25 + lineFontSize * 0.85;
+
+      ctx.fillStyle = "rgb(255, 0, 0)";
       lines.forEach((line, idx) => {
-        ctx.fillText(line, w * 0.5, startY + idx * lineGap);
+        ctx.fillText(line, cx, subStartY + idx * lineGap);
       });
 
       const data = ctx.getImageData(0, 0, tCanvas.width, tCanvas.height).data;
       const coords = [];
       for (let y = 0; y < tCanvas.height; y += 2) {
         for (let x = 0; x < tCanvas.width; x += 2) {
-          if (data[(y * tCanvas.width + x) * 4 + 3] > 110) {
+          const idx = (y * tCanvas.width + x) * 4;
+          const rVal = data[idx];
+          const gVal = data[idx + 1];
+          const aVal = data[idx + 3];
+          if (aVal > 110) {
             coords.push({
-              x: x + (Math.random() - 0.5) * 1.3,
-              y: y + (Math.random() - 0.5) * 1.3
+              x: x + (Math.random() - 0.5) * 1.1,
+              y: y + (Math.random() - 0.5) * 1.1,
+              isHeart: gVal > rVal ? 1.0 : 0.0
             });
           }
         }
@@ -681,13 +739,14 @@
       const count = selected.length;
       dotCount = count;
 
-      const textCoords = sampleWordsPoints(w, h, FINAL_WORDS);
+      const textCoords = sampleHeartAndLinePoints(w, h);
       const tLen = Math.max(1, textCoords.length);
 
       const startArr = new Float32Array(count * 2);
       const sphereArr = new Float32Array(count * 3);
       const targetArr = new Float32Array(count * 2);
       const textTargetArr = new Float32Array(count * 2);
+      const isHeartArr = new Float32Array(count);
       const colorArr = new Float32Array(count * 3);
       const dustArr = new Float32Array(count);
       const seedArr = new Float32Array(count);
@@ -702,8 +761,9 @@
         targetArr[i * 2] = p.x * dpr;
         targetArr[i * 2 + 1] = p.y * dpr;
 
-        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.4) * dpr;
-        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.4) * dpr;
+        textTargetArr[i * 2] = (tc.x + (Math.random() - 0.5) * 1.2) * dpr;
+        textTargetArr[i * 2 + 1] = (tc.y + (Math.random() - 0.5) * 1.2) * dpr;
+        isHeartArr[i] = tc.isHeart;
 
         const side = i % 4;
         let sx, sy;
@@ -742,6 +802,7 @@
       uploadAttr(bufs.sphere, locs.aSphere, 3, sphereArr);
       uploadAttr(bufs.target, locs.aTarget, 2, targetArr);
       uploadAttr(bufs.textTarget, locs.aTextTarget, 2, textTargetArr);
+      uploadAttr(bufs.isHeart, locs.aIsHeart, 1, isHeartArr);
       uploadAttr(bufs.color, locs.aColor, 3, colorArr);
       uploadAttr(bufs.dust, locs.aDust, 1, dustArr);
       uploadAttr(bufs.seed, locs.aSeed, 1, seedArr);
